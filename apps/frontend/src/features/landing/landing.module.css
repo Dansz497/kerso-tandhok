@@ -2,9 +2,6 @@
 
 .nav { @apply bg-canvas; }
 .nav > div { @apply min-h-16; }
-.desktopNav { @apply hidden gap-[22px]; }
-.desktopNav a { @apply inline-flex min-h-11 items-center text-[.88rem] no-underline; font-weight: 700; }
-.desktopNav a:hover { @apply text-action; }
 .desktopOrder { @apply hidden; }
 .hero { @apply relative grid min-h-[244px] items-center overflow-clip bg-ink text-cream; }
 .heroPhoto { @apply absolute inset-y-0 right-0 w-[67%]; }
@@ -78,7 +75,6 @@
   .dock[data-has-items=true] a:first-child { display: none; }
 }
 @media (min-width: 1024px) {
-  .desktopNav { display: flex; }
   .shortTitle { display: none; }
   .longTitle { display: inline; }
   .hero { min-height: clamp(430px, 39vw, 560px); }

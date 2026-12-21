@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { cartLine, type CartLine } from '@/features/cart/model';
 import { money } from '@/lib/format';
 import { MenuPhoto } from './menu-photo';
+import { RollingPrice } from './rolling-price';
 import type { Menu } from './types';
 import styles from './menu.module.css';
 
@@ -38,7 +39,7 @@ export function MenuPicker({ menu, onAdd }: { menu: Menu; onAdd: (line: CartLine
           <button className="btn outline" type="button" aria-label="Tambah jumlah" disabled={count === 99} onClick={() => setCount(n => n + 1)}>+</button>
         </div>
         <button className="btn primary" disabled={!menu.is_available || (menu.variants.length > 0 && !variant)}>
-          Tambah · {money(price * count)}
+          Tambah · <RollingPrice amount={price * count} />
         </button>
       </div>
     </form>

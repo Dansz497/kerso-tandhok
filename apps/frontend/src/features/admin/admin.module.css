@@ -5,10 +5,13 @@
 .dashboard { @apply min-h-dvh bg-warm; }
 .sidebar { @apply bg-ink px-(--gutter) py-3.5 text-cream; }
 .sidebar > strong { @apply mb-2 inline-block text-[1.15rem]; }
-.sidebar nav { @apply flex flex-wrap gap-1; }
+.sidebar nav { @apply grid grid-cols-3 gap-1; }
 .sidebar button { @apply justify-start text-left; }
 .sidebar [aria-current=page] { @apply bg-panel text-[#ffd783]; }
 .workspace { @apply grid min-w-0 content-start gap-[18px]; padding: clamp(16px, 3vw, 42px); }
+.workspaceHeader { @apply grid gap-3; }
+.titleRow { @apply flex flex-wrap items-center gap-x-3 gap-y-1; }
+.headerActions > button { @apply ml-auto; }
 .workspace h1 { font-size: clamp(1.6rem, 3vw, 2.35rem); }
 .workspace h2 { font-size: 1.2rem; }
 .ordersGrid { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
@@ -19,9 +22,14 @@
 .details summary { min-height: 44px; cursor: pointer; display: list-item; align-content: center; font-weight: 750; }
 .details > div { padding: 10px 0; }
 
+@media (max-width: 639px) {
+  .sidebar button { @apply grid min-w-0 grid-cols-1 content-start justify-items-center gap-1 px-1.5 py-2.5 text-center text-[.8rem] leading-tight; }
+}
+
 @media (min-width: 850px) {
   .dashboard { display: grid; grid-template-columns: 216px minmax(0, 1fr); }
   .sidebar { padding: 24px 15px; }
-  .sidebar nav { flex-direction: column; }
+  .sidebar nav { @apply grid-cols-1; }
+  .workspaceHeader { @apply flex flex-wrap items-center justify-between; }
 }
 @media (min-width: 1024px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

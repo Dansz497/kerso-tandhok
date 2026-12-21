@@ -29,20 +29,30 @@ export function Ticket({ initial, phone }: { initial: Order; phone: string | nul
     if (stopped) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let checking = false;
     async function poll() {
+      if (document.hidden || checking) return;
+      clearTimeout(timer);
+      checking = true;
       const requestRevision = revision.current;
       try {
-        if (!document.hidden) {
-          const next = await ordersApi.get(token, controller.signal);
-          if (controller.signal.aborted || revision.current !== requestRevision) return;
-          setOrder(next);
-          setOffline(false);
-        }
+        const next = await ordersApi.get(token, controller.signal);
+        if (controller.signal.aborted || revision.current !== requestRevision) return;
+        setOrder(next);
+        setOffline(false);
       } catch { if (!controller.signal.aborted) setOffline(true); }
-      finally { if (!controller.signal.aborted) timer = setTimeout(poll, 10000); }
+      finally {
+        checking = false;
+        if (!controller.signal.aborted) timer = setTimeout(poll, 10000);
+      }
     }
     timer = setTimeout(poll, 10000);
-    return () => { controller.abort(); clearTimeout(timer); };
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      document.removeEventListener('visibilitychange', poll);
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [stopped, token]);
 
   function update(next: Order) {

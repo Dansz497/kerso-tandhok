@@ -83,11 +83,16 @@ export function Checkout({ store }: { store: Store | null }) {
           <label className="field">Nama<input name="name" required maxLength={100} autoComplete="name" /></label>
           <label className="field">Nomor WhatsApp<input name="whatsapp" required maxLength={32} type="tel" autoComplete="tel" /></label>
           <label className="field">Cara Bayar
-            <select value={payment} onChange={e => setPayment(e.target.value as PaymentMethod)}>
-              {(Object.entries(payments) as [PaymentMethod, string][]).filter(([value]) => method === 'pickup' || value !== 'cash_on_pickup').map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            <select value={payment} onChange={e => setPayment(e.target.value as PaymentMethod)}
+              aria-describedby={store && !canPayOnline ? 'online-payment-status' : undefined}>
+              {(Object.entries(payments) as [PaymentMethod, string][]).filter(([value]) => method === 'pickup' || value !== 'cash_on_pickup').map(([value, label]) => (
+                <option key={value} value={value} disabled={value !== 'cash_on_pickup' && !canPayOnline}>{label}</option>
+              ))}
             </select>
           </label>
-          {payment !== 'cash_on_pickup' && !canPayOnline && <p className="notice">{quoteNeedsAdmin ? 'Nomor WhatsApp warung belum tersedia untuk konfirmasi ongkir.' : 'Pembayaran Midtrans belum aktif. Untuk memesan sekarang, pilih Ambil Sendiri dan Bayar di Tempat.'}</p>}
+          {store && !canPayOnline && <p id="online-payment-status" className="notice" role="status">
+            {quoteNeedsAdmin ? 'Nomor WhatsApp warung belum tersedia untuk konfirmasi ongkir.' : 'Pembayaran online belum tersedia. Untuk memesan sekarang, pilih Ambil Sendiri dan Bayar di Tempat.'}
+          </p>}
         </fieldset>
         {message && <p className="notice" data-tone="error" role="alert">{message}</p>}
         {store?.is_open !== true && <p className="notice">{store ? 'Warung sedang tutup.' : 'Status warung belum bisa diperiksa.'}</p>}
