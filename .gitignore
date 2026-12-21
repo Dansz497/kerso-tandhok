@@ -1,0 +1,24 @@
+# Secrets & environment files (keep only *.example templates)
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Local build, installer, and test artifacts
+laravel-cli-installer.ps1
+*.tar
+*.log
+.playwright-cli/
+apps/frontend/.agents/
+
+# Dependencies & build outputs
+node_modules/
+target/
+.next/
+out/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

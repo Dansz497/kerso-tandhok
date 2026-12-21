@@ -1,0 +1,27 @@
+@reference '../../app/globals.css';
+
+.login { @apply grid min-h-dvh place-items-center bg-warm p-(--gutter); }
+.login form { width: min(100%, 420px); padding: clamp(18px, 4vw, 30px); }
+.dashboard { @apply min-h-dvh bg-warm; }
+.sidebar { @apply bg-ink px-(--gutter) py-3.5 text-cream; }
+.sidebar > strong { @apply mb-2 inline-block text-[1.15rem]; }
+.sidebar nav { @apply flex flex-wrap gap-1; }
+.sidebar button { @apply justify-start text-left; }
+.sidebar [aria-current=page] { @apply bg-panel text-[#ffd783]; }
+.workspace { @apply grid min-w-0 content-start gap-[18px]; padding: clamp(16px, 3vw, 42px); }
+.workspace h1 { font-size: clamp(1.6rem, 3vw, 2.35rem); }
+.workspace h2 { font-size: 1.2rem; }
+.ordersGrid { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
+.board { @apply grid items-start gap-3; }
+.column { @apply grid gap-2.5 rounded-[12px] bg-[#eae3d9] p-2.5; }
+.column > h3 { @apply px-1 py-1.5 text-[.9rem]; }
+.ordersGrid p { overflow-wrap: anywhere; }
+.details summary { min-height: 44px; cursor: pointer; display: list-item; align-content: center; font-weight: 750; }
+.details > div { padding: 10px 0; }
+
+@media (min-width: 850px) {
+  .dashboard { display: grid; grid-template-columns: 216px minmax(0, 1fr); }
+  .sidebar { padding: 24px 15px; }
+  .sidebar nav { flex-direction: column; }
+}
+@media (min-width: 1024px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

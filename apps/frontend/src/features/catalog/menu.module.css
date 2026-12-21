@@ -1,0 +1,27 @@
+@reference '../../app/globals.css';
+
+.catalog { @apply grid gap-3.5; padding-block: clamp(20px, 4.8vw, 70px); scroll-margin-top: 14px; }
+.catalog h2 { font-size: clamp(1.55rem, 3.2vw, 2.25rem); }
+.filters { @apply grid max-w-[360px] grid-cols-3 rounded-[99px] bg-warm p-1; }
+.filters button { @apply min-h-11 rounded-[99px] bg-transparent px-1 text-muted; border: 0; font-weight: 720; }
+.filters [aria-pressed=true] { @apply bg-white text-action; box-shadow: 0 1px 3px #21181124; }
+.grid { @apply grid grid-cols-2 gap-x-[13px] gap-y-[17px]; }
+.card { @apply relative grid min-w-0 content-start grid-rows-[auto_1fr_auto]; }
+.photo { @apply relative grid aspect-square place-items-center overflow-hidden rounded-[16px] bg-warm text-amber; }
+.photo img { @apply object-cover; }
+.cardInfo { padding-block: 9px 8px; }
+.cardInfo h3 { font-size: clamp(1rem, 1.85vw, 1.32rem); }
+.cardInfo p { margin-top: 3px; font-size: .81rem; overflow-wrap: anywhere; }
+.cardActions { @apply flex flex-wrap items-center justify-between gap-1 text-[.8rem]; }
+.cardActions button { margin-left: auto; padding-inline: 9px; }
+.feedback { @apply text-action; }
+.feedback:empty { display: none; }
+.detailPhoto .photo { aspect-ratio: 2.2; }
+.choice { @apply min-h-11 rounded-[10px] px-2.5 py-[7px]; border: 1px solid var(--line); }
+.choice:has(input:checked) { border-color: var(--green); background: var(--mint); }
+.pickerActions output { min-width: 20px; text-align: center; }
+@media (min-width: 960px) {
+  .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
+  .cardActions { font-size: .94rem; }
+  .cardActions button { padding-inline: 16px; }
+}

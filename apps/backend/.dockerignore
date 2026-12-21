@@ -1,0 +1,11 @@
+target/
+node_modules/
+.git/
+.env
+.env.*
+storage/app/private/*
+storage/app/public/*
+storage/framework/sessions/*
+storage/logs/*
+*.tar
+*.log

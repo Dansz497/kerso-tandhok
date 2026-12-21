@@ -1,0 +1,22 @@
+@reference '../../app/globals.css';
+
+.ticket { @apply mx-auto max-w-[680px]; }
+.ticket h2 { font-size: 1.15rem; }
+.hero {
+  @apply rounded-[18px] text-cream;
+  padding: clamp(18px, 4vw, 30px);
+  background: linear-gradient(135deg, var(--deep), var(--panel));
+}
+.hero h1 { font-size: clamp(1.9rem, 8vw, 3.5rem); }
+.waiting { @apply text-[#ffd783]; font-weight: 780; }
+.hero small { @apply text-soft; }
+.payment { @apply bg-[#fff9ed]; }
+.payment > div + div { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); }
+.timeline, .items { @apply m-0 list-none p-0; }
+.timeline { @apply grid gap-2; }
+.timeline li { @apply flex min-h-[38px] items-center gap-[9px]; }
+.timeline span { @apply grid size-7 place-items-center rounded-full bg-warm text-muted; font-weight: 800; }
+.timeline li[data-done=true] span { @apply bg-action text-white; }
+.timeline li[aria-current=step] { @apply text-action; font-weight: 800; }
+.items li { padding-block: 9px; border-bottom: 1px solid var(--line); }
+.items small { display: block; color: var(--muted); overflow-wrap: anywhere; }

@@ -1,0 +1,118 @@
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@source '../';
+@source not inline('outline');
+
+@theme inline {
+  --spacing: 4px;
+  --color-canvas: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-cream: var(--cream);
+  --color-warm: var(--warm);
+  --color-action: var(--green);
+  --color-mint: var(--mint);
+  --color-gold: var(--gold);
+  --color-amber: var(--amber);
+  --color-deep: var(--deep);
+  --color-panel: var(--panel);
+  --color-soft: var(--soft);
+}
+
+:root {
+  color-scheme: light;
+  --paper: #fdfefe;
+  --ink: #211811;
+  --muted: #62574d;
+  --cream: #fff3df;
+  --warm: #f2ede6;
+  --line: #e6e1da;
+  --green: #117a5b;
+  --mint: #e4f5ed;
+  --gold: #e6a117;
+  --amber: #85500e;
+  --red: #a63725;
+  --deep: #17110c;
+  --panel: #302317;
+  --soft: #d8caba;
+  --gutter: 16px;
+  font-family: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-weight: 800; line-height: 1.12; letter-spacing: -.035em; }
+p { line-height: 1.55; }
+small { line-height: 1.5; }
+a { color: inherit; }
+button, input, select, textarea { font: inherit; }
+button, select { cursor: pointer; }
+button:disabled { cursor: default; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+img { display: block; max-width: 100%; }
+input:not([type='radio']):not([type='checkbox']), select, textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid #c9bfb4;
+  border-radius: 10px;
+  background: white;
+  color: var(--ink);
+}
+textarea { min-height: 74px; resize: vertical; }
+label { font-size: .9rem; font-weight: 650; }
+fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+legend { font-weight: 800; margin-bottom: 10px; }
+input[type='radio'], input[type='checkbox'] { accent-color: var(--green); }
+input[type='number'] { font-variant-numeric: tabular-nums; }
+
+.wrap { width: min(100%, 1440px); margin-inline: auto; padding-inline: var(--gutter); }
+.content { width: min(100%, 1080px); margin-inline: auto; padding: 30px var(--gutter) 64px; }
+.stack { @apply grid content-start gap-4; }
+.field { @apply grid min-w-0 gap-1.5; }
+.fieldGrid {
+  @apply grid gap-3;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+}
+.row { @apply flex flex-wrap items-center gap-2; }
+.split { @apply flex flex-wrap items-center justify-between gap-3; }
+.panel {
+  @apply min-w-0 rounded-[16px] bg-white p-[18px];
+  border: 1px solid var(--line);
+}
+.muted { color: var(--muted); }
+.number { font-variant-numeric: tabular-nums; }
+.notice { @apply rounded-[10px] bg-warm px-3.5 py-3 text-ink; }
+.notice[data-tone='error'] { color: var(--red); background: #fff1ed; }
+.notice[data-tone='success'] { color: var(--green); background: var(--mint); }
+.pill {
+  @apply inline-flex w-fit items-center gap-1.5 rounded-[99px] bg-mint px-2.5 py-[5px] text-[.76rem] text-action;
+  font-weight: 800;
+}
+.pill[data-tone='warm'] { color: var(--amber); background: var(--cream); }
+.btn {
+  @apply inline-flex min-h-11 items-center justify-center gap-[7px] rounded-[10px] px-4 py-[9px] text-center text-[.88rem] no-underline;
+  border: 1px solid transparent;
+  font-weight: 800;
+}
+.btn.primary { background: var(--green); color: white; }
+.btn.outline { color: var(--green); background: white; border-color: #cfc4b9; }
+.btn.dark { color: var(--cream); background: var(--deep); border-color: #6c5544; }
+.btn.ghost { background: transparent; color: inherit; }
+.btn:disabled { background: var(--warm); color: var(--muted); border-color: var(--line); }
+.btn:not(:disabled):hover { filter: brightness(.94); }
+.skip { position: absolute; top: -200px; left: 16px; z-index: 30; }
+.skip:focus { top: 8px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+@media (min-width: 640px) { :root { --gutter: clamp(24px, 4.167vw, 48px); } }
+@media (min-width: 1024px) { :root { --gutter: clamp(40px, 5.55vw, 80px); } }

@@ -1,0 +1,106 @@
+name: kerso-tandhok-prod
+
+# Production stack for Opsi A (Hybrid):
+# - Frontend Next.js runs on Vercel (https://<domain>)
+# - Backend HTTP, Reverb WebSocket, Queue Worker, PostgreSQL 16, and Cloudflare Tunnel run on Debian ARM64 STB
+# - Menu media is stored on Cloudflare R2 (FILESYSTEM_DISK=s3)
+# Start on STB with:
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kerso-tandhok-prod-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: ${POSTGRES_DB:-kerso_tandhok}
+      TZ: Asia/Jakarta
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-kerso_tandhok}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    image: ${BACKEND_IMAGE:-kerso-tandhok-backend:arm64}
+    container_name: kerso-tandhok-prod-migrate
+    restart: "no"
+    env_file:
+      - ${PROD_ENV_FILE:-.env.production}
+    command: ["/bin/sh", "-c", "/app/backend migrate --force && /app/backend db:seed --force"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    image: ${BACKEND_IMAGE:-kerso-tandhok-backend:arm64}
+    container_name: kerso-tandhok-prod-backend
+    restart: unless-stopped
+    env_file:
+      - ${PROD_ENV_FILE:-.env.production}
+    environment:
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8000
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/up"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  reverb:
+    image: ${BACKEND_IMAGE:-kerso-tandhok-backend:arm64}
+    container_name: kerso-tandhok-prod-reverb
+    restart: unless-stopped
+    env_file:
+      - ${PROD_ENV_FILE:-.env.production}
+    command: ["/app/backend", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/up"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  queue:
+    image: ${BACKEND_IMAGE:-kerso-tandhok-backend:arm64}
+    container_name: kerso-tandhok-prod-queue
+    restart: unless-stopped
+    env_file:
+      - ${PROD_ENV_FILE:-.env.production}
+    command: ["/app/backend", "queue:work"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      reverb:
+        condition: service_healthy
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: kerso-tandhok-prod-cloudflared
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env.production}
+    depends_on:
+      backend:
+        condition: service_healthy
+      reverb:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

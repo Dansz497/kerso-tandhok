@@ -1,0 +1,9 @@
+@reference '../app/globals.css';
+
+.brand {
+  @apply inline-flex min-h-11 items-center gap-2 whitespace-nowrap no-underline;
+  font-weight: 850;
+  letter-spacing: -.035em;
+}
+.brand[data-dark=true] { @apply text-cream; }
+.brand[data-dark=true] img { filter: invert(65%) sepia(88%) saturate(1260%) hue-rotate(355deg) brightness(98%) contrast(90%); }
