@@ -1,0 +1,36 @@
+@reference '../../app/globals.css';
+
+.track {
+  @apply relative hidden items-center gap-0.5 rounded-full p-1;
+  background: var(--segment-track);
+}
+
+.track a {
+  @apply relative z-[1] inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-[.88rem] no-underline;
+  font-weight: 700;
+}
+
+.track a:is(:hover, [aria-current='location']) { @apply text-action; }
+
+.overlay { @apply pointer-events-none absolute inset-0 overflow-hidden rounded-full; }
+
+.indicator {
+  @apply absolute inset-y-1 left-0 rounded-full bg-white;
+  width: var(--indicator-width, 0px);
+  translate: var(--indicator-left, 0px);
+  box-shadow: 0 2px 6px #191a1e14;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.track:has([data-highlighted]) .indicator { opacity: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .indicator {
+    transition: translate 220ms cubic-bezier(.22, 1.3, .5, 1), width 220ms cubic-bezier(.22, 1.3, .5, 1), opacity 150ms ease-out;
+  }
+}
+
+@media (min-width: 1024px) {
+  .track { display: flex; }
+}

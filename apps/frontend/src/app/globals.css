@@ -26,6 +26,7 @@
   --muted: #62574d;
   --cream: #fff3df;
   --warm: #f2ede6;
+  --segment-track: #f0eff7;
   --line: #e6e1da;
   --green: #117a5b;
   --mint: #e4f5ed;
@@ -106,13 +107,29 @@ input[type='number'] { font-variant-numeric: tabular-nums; }
 .btn.outline { color: var(--green); background: white; border-color: #cfc4b9; }
 .btn.dark { color: var(--cream); background: var(--deep); border-color: #6c5544; }
 .btn.ghost { background: transparent; color: inherit; }
-.btn:disabled { background: var(--warm); color: var(--muted); border-color: var(--line); }
-.btn:not(:disabled):hover { filter: brightness(.94); }
+.btn:is(:disabled, [aria-disabled='true']) { background: var(--warm); color: var(--muted); border-color: var(--line); cursor: default; }
+.btn:not(:disabled, [aria-disabled='true']):hover { filter: brightness(.94); }
 .skip { position: absolute; top: -200px; left: 16px; z-index: 30; }
 .skip:focus { top: 8px; }
 
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
+
+  :where(button, a.btn[href]) { position: relative; }
+
+  :where(button:enabled, a.btn[href]):not([aria-disabled='true']) {
+    transition: scale 300ms cubic-bezier(.21, 1.65, .42, 1.25);
+  }
+  :where(button:enabled, a.btn[href]):not([aria-disabled='true']):active {
+    scale: .95;
+    transition: scale 70ms ease-out;
+  }
+  :where(button:enabled, a.btn[href]):not([aria-disabled='true']):active::after {
+    /* Preserve the hit area while the visible button shrinks. */
+    content: '';
+    position: absolute;
+    inset: -3%;
+  }
 }
 @media (min-width: 640px) { :root { --gutter: clamp(24px, 4.167vw, 48px); } }
 @media (min-width: 1024px) { :root { --gutter: clamp(40px, 5.55vw, 80px); } }

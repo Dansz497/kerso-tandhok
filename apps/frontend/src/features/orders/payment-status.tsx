@@ -10,13 +10,15 @@ export function PaymentStatus({ order, helpUrl }: { order: Order; helpUrl: strin
   const expiresAt = switchExpiry ?? (pending ? order.payment.expires_at : null);
   const waitForFee = order.actions.requires_admin_whatsapp_for_radius && !expiresAt;
   const addon = order.pending_addon;
+  const paid = order.payment.status === 'paid' && !switchExpiry && !waitForFee;
   const needsReview = order.payment.status === 'needs_admin_review';
   const refund = order.delivery.fee_refund_pending;
-  if (!pending && !expiresAt && !addon && !needsReview && !refund && !waitForFee) return null;
+  if (!pending && !expiresAt && !addon && !paid && !needsReview && !refund && !waitForFee) return null;
 
   return (
     <section className={`panel stack ${styles.payment}`} aria-labelledby="payment-status">
       <h2 id="payment-status">Status Pembayaran</h2>
+      {paid && <p className="notice" data-tone="success" role="status">Pembayaran pesanan terkonfirmasi.</p>}
       {waitForFee && <p className="notice">Menunggu konfirmasi ongkir dari warung.</p>}
       {expiresAt && (
         <div className="stack">

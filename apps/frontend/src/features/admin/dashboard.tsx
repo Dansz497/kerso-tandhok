@@ -43,10 +43,18 @@ export function AdminDashboard({ session, onLogout }: { session: AdminSession; o
         </nav>
       </aside>
       <div className={styles.workspace}>
-        <header className="split">
-          <div><p className="muted">{session.data.name}</p><h1>{tabs.find(item => item.key === tab)?.name}</h1></div>
-          <div className="row">
-            <span className="pill" data-tone={online ? undefined : 'warm'}>{online ? <Wifi size={14} aria-hidden /> : <WifiOff size={14} aria-hidden />}{online ? 'Terhubung' : 'Pembaruan berkala'}</span>
+        <header className={styles.workspaceHeader}>
+          <div>
+            <p className="muted">{session.data.name}</p>
+            <div className={styles.titleRow}>
+              <h1>{tabs.find(item => item.key === tab)?.name}</h1>
+              <span className="pill" data-tone={online ? undefined : 'warm'}>
+                {online ? <Wifi size={14} aria-hidden /> : <WifiOff size={14} aria-hidden />}
+                {online ? 'Terhubung' : 'Pembaruan berkala'}
+              </span>
+            </div>
+          </div>
+          <div className={`row ${styles.headerActions}`}>
             {tab === 'orders' && <StoreStatus />}
             <button className="btn outline" onClick={logout} disabled={leaving}>Keluar</button>
           </div>

@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { addLine, maxCartLines } from '@/features/cart/model';
+import { useCallback, useRef, useState } from 'react';
+import { addLine, maxCartLines, type CartLine } from '@/features/cart/model';
 import { writeCart } from '@/features/cart/storage';
 import { money } from '@/lib/format';
 import { Dialog } from '@/ui/dialog';
@@ -15,8 +15,29 @@ const filters = [['semua', 'Semua'], ['makanan', 'Makanan'], ['minuman', 'Minuma
 export function Catalog({ menus, canOrder, unavailable = false }: { menus: Menu[]; canOrder: boolean; unavailable?: boolean }) {
   const [category, setCategory] = useState<Category | 'semua'>('semua');
   const [active, setActive] = useState<Menu | null>(null);
+  const [exiting, setExiting] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const adding = useRef(false);
   const visible = category === 'semua' ? menus : menus.filter(menu => menu.category === category);
+
+  const closePicker = useCallback(() => {
+    adding.current = false;
+    setExiting(false);
+    setActive(null);
+  }, []);
+
+  function addToCart(line: CartLine) {
+    if (adding.current) return;
+    adding.current = true;
+    let added = false;
+    writeCart(items => {
+      const next = addLine(items, line);
+      added = next !== items;
+      return next;
+    });
+    setExiting(true);
+    setAnnouncement(added ? `${line.name} ditambahkan ke keranjang.` : `Keranjang penuh. Maksimal ${maxCartLines} baris pesanan.`);
+  }
 
   return (
     <section id="menu" className={`wrap ${styles.catalog}`} aria-labelledby="menu-heading">
@@ -49,17 +70,8 @@ export function Catalog({ menus, canOrder, unavailable = false }: { menus: Menu[
       {!visible.length && <p className="notice">{unavailable ? 'Menu belum bisa dimuat. Muat ulang halaman.' : category === 'semua' ? 'Menu belum tersedia.' : 'Belum ada menu dalam kategori ini.'}</p>}
       <p role="status" className={styles.feedback}>{announcement}</p>
       {active && (
-        <Dialog title={active.name} onClose={() => setActive(null)}>
-          <MenuPicker menu={active} onAdd={line => {
-            let added = false;
-            writeCart(items => {
-              const next = addLine(items, line);
-              added = next !== items;
-              return next;
-            });
-            setActive(null);
-            setAnnouncement(added ? `${line.name} ditambahkan ke keranjang.` : `Keranjang penuh. Maksimal ${maxCartLines} baris pesanan.`);
-          }} />
+        <Dialog title={active.name} onClose={closePicker} slide exiting={exiting}>
+          <MenuPicker menu={active} onAdd={addToCart} />
         </Dialog>
       )}
     </section>

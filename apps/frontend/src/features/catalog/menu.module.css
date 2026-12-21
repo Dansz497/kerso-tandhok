@@ -20,6 +20,12 @@
 .choice { @apply min-h-11 rounded-[10px] px-2.5 py-[7px]; border: 1px solid var(--line); }
 .choice:has(input:checked) { border-color: var(--green); background: var(--mint); }
 .pickerActions output { min-width: 20px; text-align: center; }
+.rollingPrice { white-space: nowrap; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.digitWindow { @apply inline-block overflow-hidden align-top; height: 1.25em; }
+.digitReel { @apply grid; }
+@media (prefers-reduced-motion: no-preference) {
+  .digitReel { transition: translate 240ms cubic-bezier(.22, .8, .35, 1); }
+}
 @media (min-width: 960px) {
   .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
   .cardActions { font-size: .94rem; }
