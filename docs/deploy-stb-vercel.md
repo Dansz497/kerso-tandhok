@@ -93,7 +93,7 @@ Variabel wajib yang harus disesuaikan di `/opt/kerso-tandhok/.env.production`:
 - `APP_URL=https://api.<domain>`
 - `FRONTEND_URL=https://<domain>`
 - `CORS_ALLOWED_ORIGINS=https://<domain>`
-- `TRUSTED_PROXIES=*`
+- `TRUSTED_PROXIES=127.0.0.1,::1,172.16.0.0/12` *(isi khusus IP/CIDR proxy lokal `cloudflared` & bridge Docker; jangan pakai `*` agar `X-Forwarded-For` tidak bisa dipalsukan klien internet)*
 - `SESSION_DOMAIN=.<domain>`, `SESSION_SECURE_COOKIE=true`, `SESSION_SAME_SITE=lax`
 - `POSTGRES_PASSWORD` & `DATABASE_URL=postgres://postgres:<password>@postgres:5432/kerso_tandhok`
 - `REVERB_APP_KEY`, `REVERB_APP_SECRET` (acak baru, berbeda dari dev lokal!)

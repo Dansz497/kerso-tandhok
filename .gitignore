@@ -9,7 +9,19 @@ laravel-cli-installer.ps1
 *.tar
 *.log
 .playwright-cli/
-apps/frontend/.agents/
+
+# AI agent instructions, skills, handover, and draft design/audit files (local only)
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+DESIGN.md
+THREAT-MODEL.md
+.agents/
+.agent/
+.claude/
+.codex/
+.cursor/
+docs/handover.md
 
 # Dependencies & build outputs
 node_modules/

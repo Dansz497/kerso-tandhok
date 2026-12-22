@@ -1,10 +1,5 @@
-use app::events::{
-    OrderAddonAdded, OrderConfirmed, OrderLatePaymentFlagged, OrderMethodSwitched,
-    OrderStatusChanged,
-};
-use app::models::{
-    AddonStatus, Menu, MenuCategory, Order, OrderAddon, OrderStatus, PaymentStatus, Setting, User,
-};
+use app::events::{OrderAddonAdded, OrderConfirmed, OrderLatePaymentFlagged, OrderMethodSwitched, OrderStatusChanged};
+use app::models::{AddonStatus, Menu, MenuCategory, Order, OrderAddon, OrderStatus, PaymentStatus, Setting, User};
 use app::workflows::{AwaitAddonPayment, AwaitDeliverySwitchPayment, AwaitOrderPayment};
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::model::{create, update};
@@ -41,9 +36,7 @@ async fn configure_store() -> laravel::Result<Setting> {
 }
 
 #[laravel::test(app = app_with_webhook_secret)]
-async fn online_checkout_does_not_broadcast_and_webhook_confirms_idempotently(
-    app: Application,
-) -> laravel::Result<()> {
+async fn online_checkout_does_not_broadcast_and_webhook_confirms_idempotently(app: Application) -> laravel::Result<()> {
     configure_store().await?;
     let broadcasts = broadcast::fake();
     let workflows = workflow::fake();
@@ -75,16 +68,14 @@ async fn online_checkout_does_not_broadcast_and_webhook_confirms_idempotently(
     broadcasts.assert_nothing_broadcasted();
     workflows.assert_started_where::<AwaitOrderPayment>(|run| run.wait_seconds == 720);
 
-    let token = created.json()["data"]["public_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let token = created.json()["data"]["public_token"].as_str().unwrap().to_owned();
+    let total_amount = created.json()["data"]["pricing"]["total_amount"].as_i64().unwrap();
 
     let body = json!({
         "order_public_token": token,
         "payment_reference": "INV-001",
         "status": "paid",
-        "paid_amount": 14000,
+        "paid_amount": total_amount,
         "event_id": "evt-1"
     })
     .to_string();
@@ -143,9 +134,7 @@ async fn online_checkout_does_not_broadcast_and_webhook_confirms_idempotently(
 }
 
 #[laravel::test(app = app_with_webhook_secret)]
-async fn await_order_payment_expires_after_grace_and_late_webhook_flags_admin(
-    app: Application,
-) -> laravel::Result<()> {
+async fn await_order_payment_expires_after_grace_and_late_webhook_flags_admin(app: Application) -> laravel::Result<()> {
     configure_store().await?;
     let broadcasts = broadcast::fake();
     let workflows = workflow::fake();
@@ -170,10 +159,7 @@ async fn await_order_payment_expires_after_grace_and_late_webhook_flags_admin(
         .await;
     created.assert_created();
 
-    let token = created.json()["data"]["public_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let token = created.json()["data"]["public_token"].as_str().unwrap().to_owned();
     let order = Order::query()
         .filter(Order::customer_name.eq("Siti"))
         .first_or_fail()
@@ -232,8 +218,7 @@ async fn await_order_payment_expires_after_grace_and_late_webhook_flags_admin(
         });
 
     broadcasts.assert_broadcasted_where::<OrderLatePaymentFlagged>(|event| {
-        event.channels == ["private-admin.orders"]
-            && event.payload["payment_reference"] == "INV-LATE"
+        event.channels == ["private-admin.orders"] && event.payload["payment_reference"] == "INV-LATE"
     });
 
     Ok(())
@@ -273,16 +258,14 @@ async fn addon_items_keep_same_ticket_for_same_online_method_and_enforce_rules(
         }))
         .await;
     created.assert_created();
-    let token = created.json()["data"]["public_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let token = created.json()["data"]["public_token"].as_str().unwrap().to_owned();
 
     // Confirm payment via webhook to enter Pesanan Dibuat (#001).
     let body = json!({
         "order_public_token": token,
         "payment_reference": "INV-AGUS",
-        "status": "paid"
+        "status": "paid",
+        "paid_amount": 12000
     })
     .to_string();
     app.post("/api/webhooks/payments/xendit")
@@ -404,9 +387,7 @@ async fn addon_items_keep_same_ticket_for_same_online_method_and_enforce_rules(
 }
 
 #[laravel::test(app = app_with_webhook_secret)]
-async fn await_addon_payment_expires_and_late_addon_webhook_flags_admin(
-    app: Application,
-) -> laravel::Result<()> {
+async fn await_addon_payment_expires_and_late_addon_webhook_flags_admin(app: Application) -> laravel::Result<()> {
     configure_store().await?;
     let broadcasts = broadcast::fake();
     let workflows = workflow::fake();
@@ -437,15 +418,13 @@ async fn await_addon_payment_expires_and_late_addon_webhook_flags_admin(
         }))
         .await;
     created.assert_created();
-    let token = created.json()["data"]["public_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let token = created.json()["data"]["public_token"].as_str().unwrap().to_owned();
 
     let pay_body = json!({
         "order_public_token": token,
         "payment_reference": "INV-NIA",
-        "status": "paid"
+        "status": "paid",
+        "paid_amount": 12000
     })
     .to_string();
     app.post("/api/webhooks/payments/midtrans")
@@ -516,9 +495,7 @@ async fn await_addon_payment_expires_and_late_addon_webhook_flags_admin(
 }
 
 #[laravel::test(app = app_with_webhook_secret)]
-async fn fulfillment_switches_enforce_hard_lock_refund_flag_and_auto_revert(
-    app: Application,
-) -> laravel::Result<()> {
+async fn fulfillment_switches_enforce_hard_lock_refund_flag_and_auto_revert(app: Application) -> laravel::Result<()> {
     configure_store().await?;
     let admin = User::factory().admin().create().await?;
     let broadcasts = broadcast::fake();
@@ -547,15 +524,14 @@ async fn fulfillment_switches_enforce_hard_lock_refund_flag_and_auto_revert(
         }))
         .await;
     deliv.assert_created();
-    let deliv_token = deliv.json()["data"]["public_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let deliv_token = deliv.json()["data"]["public_token"].as_str().unwrap().to_owned();
+    let deliv_total = deliv.json()["data"]["pricing"]["total_amount"].as_i64().unwrap();
 
     let pay_body = json!({
         "order_public_token": deliv_token,
         "payment_reference": "INV-DEWI",
-        "status": "paid"
+        "status": "paid",
+        "paid_amount": deliv_total
     })
     .to_string();
     app.post("/api/webhooks/payments/midtrans")
@@ -576,8 +552,7 @@ async fn fulfillment_switches_enforce_hard_lock_refund_flag_and_auto_revert(
         });
 
     broadcasts.assert_broadcasted_where::<OrderMethodSwitched>(|event| {
-        event.channels == ["private-admin.orders"]
-            && event.payload["delivery_fee_refund_pending"] == true
+        event.channels == ["private-admin.orders"] && event.payload["delivery_fee_refund_pending"] == true
     });
 
     // 2. Confirmed pickup order in Memasak -> switch to delivery starts 10m pending workflow, then reverts on timeout.
@@ -592,10 +567,7 @@ async fn fulfillment_switches_enforce_hard_lock_refund_flag_and_auto_revert(
         }))
         .await;
     pickup.assert_created();
-    let pickup_token = pickup.json()["data"]["public_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let pickup_token = pickup.json()["data"]["public_token"].as_str().unwrap().to_owned();
 
     // Advance to Memasak: switching is still allowed.
     app.patch(format!("/api/admin/orders/{pickup_token}/status"))
@@ -704,10 +676,7 @@ async fn admin_order_board_handles_queues_out_of_radius_and_status_transitions(
         }))
         .await;
     now_order.assert_created();
-    let now_token = now_order.json()["data"]["public_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let now_token = now_order.json()["data"]["public_token"].as_str().unwrap().to_owned();
 
     // Scheduled pickup order.
     let future = laravel::now().plus(3.hours()).timestamp().to_string();
@@ -738,10 +707,7 @@ async fn admin_order_board_handles_queues_out_of_radius_and_status_transitions(
         }))
         .await;
     far_order.assert_created();
-    let far_token = far_order.json()["data"]["public_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let far_token = far_order.json()["data"]["public_token"].as_str().unwrap().to_owned();
 
     app.get("/api/admin/orders")
         .acting_as(&admin)
@@ -789,6 +755,341 @@ async fn admin_order_board_handles_queues_out_of_radius_and_status_transitions(
     }
 
     broadcasts.assert_broadcasted_times::<OrderStatusChanged>(3);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_webhook_secret)]
+async fn webhook_rejects_missing_or_underpaid_amounts_for_orders_and_addons(app: Application) -> laravel::Result<()> {
+    configure_store().await?;
+    let broadcasts = broadcast::fake();
+    let _workflows = workflow::fake();
+
+    let soto = create!(Menu {
+        name: "Soto",
+        slug: "soto",
+        category: MenuCategory::Makanan,
+        base_price: 12000,
+    })
+    .await?;
+    let teh = create!(Menu {
+        name: "Teh",
+        slug: "teh",
+        category: MenuCategory::Minuman,
+        base_price: 4000,
+    })
+    .await?;
+
+    let created = app
+        .post("/api/orders")
+        .json(json!({
+            "customer_name": "Bayu",
+            "customer_whatsapp": "081211112222",
+            "fulfillment_method": "pickup",
+            "payment_method": "qris",
+            "items": [{ "menu_id": soto.id, "quantity": 1 }]
+        }))
+        .await;
+    created.assert_created();
+    let token = created.json()["data"]["public_token"].as_str().unwrap().to_owned();
+
+    // Missing, zero, and underpaid paid_amount must all be rejected (422).
+    for bad_body in [
+        json!({ "order_public_token": token, "status": "paid" }).to_string(),
+        json!({ "order_public_token": token, "status": "paid", "paid_amount": 0 }).to_string(),
+        json!({ "order_public_token": token, "status": "paid", "paid_amount": 11999 }).to_string(),
+    ] {
+        app.post("/api/webhooks/payments/midtrans")
+            .header("content-type", "application/json")
+            .header("x-payment-signature", sign_body(&bad_body))
+            .body(bad_body)
+            .await
+            .assert_invalid(&["paid_amount"]);
+    }
+    broadcasts.assert_nothing_broadcasted();
+
+    // Exact paid_amount confirms the order.
+    let ok_body = json!({
+        "order_public_token": token,
+        "payment_reference": "INV-BAYU",
+        "status": "paid",
+        "paid_amount": 12000
+    })
+    .to_string();
+    app.post("/api/webhooks/payments/midtrans")
+        .header("content-type", "application/json")
+        .header("x-payment-signature", sign_body(&ok_body))
+        .body(ok_body)
+        .await
+        .assert_ok();
+
+    let addon_res = app
+        .post(format!("/api/orders/{token}/addons"))
+        .json(json!({
+            "payment_method": "qris",
+            "items": [{ "menu_id": teh.id, "quantity": 2 }]
+        }))
+        .await;
+    addon_res.assert_ok();
+    let addon_token = addon_res.json()["data"]["pending_addon"]["public_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Underpaid or missing paid_amount on add-on webhook must fail (422) without promoting items.
+    for bad_addon in [
+        json!({ "addon_public_token": addon_token, "status": "paid" }).to_string(),
+        json!({ "addon_public_token": addon_token, "status": "paid", "paid_amount": 4000 }).to_string(),
+    ] {
+        app.post("/api/webhooks/payments/midtrans")
+            .header("content-type", "application/json")
+            .header("x-payment-signature", sign_body(&bad_addon))
+            .body(bad_addon)
+            .await
+            .assert_invalid(&["paid_amount"]);
+    }
+    broadcasts.assert_not_broadcasted::<OrderAddonAdded>();
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_webhook_secret)]
+async fn delivery_switch_webhook_validates_order_state_and_amount(app: Application) -> laravel::Result<()> {
+    configure_store().await?;
+    let _broadcasts = broadcast::fake();
+    let _workflows = workflow::fake();
+
+    let soto = create!(Menu {
+        name: "Soto",
+        slug: "soto",
+        category: MenuCategory::Makanan,
+        base_price: 12000,
+    })
+    .await?;
+
+    // 1. Confirmed cash_on_pickup order switching to delivery requires exact full total_amount.
+    let pickup = app
+        .post("/api/orders")
+        .json(json!({
+            "customer_name": "Hadi",
+            "customer_whatsapp": "081266667777",
+            "fulfillment_method": "pickup",
+            "payment_method": "cash_on_pickup",
+            "items": [{ "menu_id": soto.id, "quantity": 1 }]
+        }))
+        .await;
+    pickup.assert_created();
+    let pickup_token = pickup.json()["data"]["public_token"].as_str().unwrap().to_owned();
+
+    let switched = app
+        .post(format!("/api/orders/{pickup_token}/fulfillment-switches"))
+        .json(json!({
+            "fulfillment_method": "delivery",
+            "delivery_address": "Jl. Mawar 8",
+            "delivery_lat": -7.979410,
+            "delivery_lng": 112.621391
+        }))
+        .await;
+    switched.assert_ok();
+    let switch_total = switched.json()["data"]["pricing"]["total_amount"].as_i64().unwrap();
+
+    // Underpaid switch webhook must fail 422.
+    let underpaid = json!({
+        "order_public_token": pickup_token,
+        "status": "paid",
+        "paid_amount": switch_total - 1
+    })
+    .to_string();
+    app.post("/api/webhooks/payments/midtrans")
+        .header("content-type", "application/json")
+        .header("x-payment-signature", sign_body(&underpaid))
+        .body(underpaid)
+        .await
+        .assert_invalid(&["paid_amount"]);
+
+    // Exact switch total confirms delivery switch.
+    let exact = json!({
+        "order_public_token": pickup_token,
+        "payment_reference": "INV-SWITCH-1",
+        "status": "paid",
+        "paid_amount": switch_total
+    })
+    .to_string();
+    app.post("/api/webhooks/payments/midtrans")
+        .header("content-type", "application/json")
+        .header("x-payment-signature", sign_body(&exact))
+        .body(exact)
+        .await
+        .assert_ok()
+        .assert_json_matches(|json| {
+            json.equals("outcome", "delivery_switch_confirmed")
+                .equals("data.fulfillment_method", "delivery")
+                .equals("data.payment.status", "paid")
+                .etc()
+        });
+
+    // 2. An unpaid MenungguPembayaran order with a stale pending_delivery_switch_expires_at
+    // must NOT take the delivery-switch shortcut; it must go through normal confirmation & ticketing.
+    let unpaid = app
+        .post("/api/orders")
+        .json(json!({
+            "customer_name": "Eko",
+            "customer_whatsapp": "081288889999",
+            "fulfillment_method": "pickup",
+            "payment_method": "qris",
+            "items": [{ "menu_id": soto.id, "quantity": 1 }]
+        }))
+        .await;
+    unpaid.assert_created();
+    let unpaid_token = unpaid.json()["data"]["public_token"].as_str().unwrap().to_owned();
+
+    let mut unpaid_order = Order::query()
+        .filter(Order::customer_name.eq("Eko"))
+        .first_or_fail()
+        .await?;
+    let future_ts = laravel::now().plus(10.minutes()).timestamp();
+    update!(unpaid_order {
+        pending_delivery_switch_expires_at: future_ts,
+    })
+    .await?;
+
+    let normal_pay = json!({
+        "order_public_token": unpaid_token,
+        "payment_reference": "INV-EKO",
+        "status": "paid",
+        "paid_amount": 12000
+    })
+    .to_string();
+    app.post("/api/webhooks/payments/midtrans")
+        .header("content-type", "application/json")
+        .header("x-payment-signature", sign_body(&normal_pay))
+        .body(normal_pay)
+        .await
+        .assert_ok()
+        .assert_json_matches(|json| {
+            json.equals("outcome", "confirmed")
+                .equals("data.status", "pesanan_dibuat")
+                .equals("data.fulfillment_method", "pickup")
+                .has("data.ticket_number")
+                .etc()
+        });
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_webhook_secret)]
+async fn concurrent_addons_are_serialized_and_webhook_rechecks_addon_limit(app: Application) -> laravel::Result<()> {
+    configure_store().await?;
+    let _broadcasts = broadcast::fake();
+    let _workflows = workflow::fake();
+
+    let soto = create!(Menu {
+        name: "Soto",
+        slug: "soto",
+        category: MenuCategory::Makanan,
+        base_price: 12000,
+    })
+    .await?;
+    let teh = create!(Menu {
+        name: "Teh",
+        slug: "teh",
+        category: MenuCategory::Minuman,
+        base_price: 4000,
+    })
+    .await?;
+
+    let created = app
+        .post("/api/orders")
+        .json(json!({
+            "customer_name": "Lia",
+            "customer_whatsapp": "081299990000",
+            "fulfillment_method": "pickup",
+            "payment_method": "qris",
+            "items": [{ "menu_id": soto.id, "quantity": 1 }]
+        }))
+        .await;
+    created.assert_created();
+    let token = created.json()["data"]["public_token"].as_str().unwrap().to_owned();
+
+    let pay_body = json!({
+        "order_public_token": token,
+        "payment_reference": "INV-LIA",
+        "status": "paid",
+        "paid_amount": 12000
+    })
+    .to_string();
+    app.post("/api/webhooks/payments/midtrans")
+        .header("content-type", "application/json")
+        .header("x-payment-signature", sign_body(&pay_body))
+        .body(pay_body)
+        .await
+        .assert_ok();
+
+    let order = Order::query()
+        .filter(Order::customer_name.eq("Lia"))
+        .first_or_fail()
+        .await?;
+
+    // Fire two concurrent add_items calls against the same order; row lock must serialize them.
+    let item = app::actions::orders::OrderItemInput {
+        menu_id: teh.id,
+        menu_variant_id: None,
+        quantity: 1,
+        notes: None,
+    };
+    let (res_a, res_b) = tokio::join!(
+        app::actions::orders::add_items(
+            order.clone(),
+            app::models::PaymentMethod::Qris,
+            vec![item.clone()],
+            app::models::ActorType::Guest,
+        ),
+        app::actions::orders::add_items(
+            order.clone(),
+            app::models::PaymentMethod::Qris,
+            vec![item],
+            app::models::ActorType::Guest,
+        ),
+    );
+
+    let ok_count = usize::from(res_a.is_ok()) + usize::from(res_b.is_ok());
+    assert_eq!(ok_count, 1, "only one concurrent add-on may succeed");
+    assert_eq!(
+        OrderAddon::query()
+            .filter(OrderAddon::order_id.eq(order.id))
+            .count()
+            .await?,
+        1
+    );
+
+    // Even if addon_count already reached max_add_on_count before webhook settlement,
+    // the webhook must flag admin review rather than exceeding the configured limit.
+    let addon = OrderAddon::query()
+        .filter(OrderAddon::order_id.eq(order.id))
+        .first_or_fail()
+        .await?;
+    let mut order_mut = Order::query().find_or_fail(order.id).await?;
+    update!(order_mut { addon_count: 1 }).await?;
+
+    let addon_pay = json!({
+        "addon_public_token": addon.public_token,
+        "payment_reference": "INV-LIA-EXCESS",
+        "status": "paid",
+        "paid_amount": 4000
+    })
+    .to_string();
+    app.post("/api/webhooks/payments/midtrans")
+        .header("content-type", "application/json")
+        .header("x-payment-signature", sign_body(&addon_pay))
+        .body(addon_pay)
+        .await
+        .assert_ok()
+        .assert_json_matches(|json| {
+            json.equals("outcome", "flagged_late_payment")
+                .equals("data.alerts.needs_admin_review", true)
+                .equals("data.alerts.addon_count", 1)
+                .etc()
+        });
 
     Ok(())
 }

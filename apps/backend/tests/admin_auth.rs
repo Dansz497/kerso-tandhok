@@ -12,10 +12,7 @@ fn app_with_reverb_and_cors() -> Application {
             ("REVERB_HOST", "127.0.0.1"),
             ("REVERB_PORT", "8080"),
             ("REVERB_SCHEME", "http"),
-            (
-                "CORS_ALLOWED_ORIGINS",
-                "http://127.0.0.1:3000,http://localhost:3000",
-            ),
+            ("CORS_ALLOWED_ORIGINS", "http://127.0.0.1:3000,http://localhost:3000"),
         ])
         .create()
 }
@@ -33,16 +30,14 @@ fn app_with_public_reverb_and_trusted_proxies() -> Application {
             ("REVERB_PUBLIC_HOST", "ws.kersotandhok.id"),
             ("REVERB_PUBLIC_PORT", "443"),
             ("REVERB_PUBLIC_SCHEME", "https"),
-            ("TRUSTED_PROXIES", "*"),
+            ("TRUSTED_PROXIES", "127.0.0.1,172.16.0.0/12"),
             ("CORS_ALLOWED_ORIGINS", "https://kersotandhok.id"),
         ])
         .create()
 }
 
 #[laravel::test(app = app_with_reverb_and_cors)]
-async fn admin_session_login_me_reverb_auth_and_logout_work_end_to_end(
-    app: Application,
-) -> laravel::Result<()> {
+async fn admin_session_login_me_reverb_auth_and_logout_work_end_to_end(app: Application) -> laravel::Result<()> {
     app.get("/api/admin/me").await.assert_unauthorized();
 
     let member = User::factory().create().await?;
@@ -99,10 +94,7 @@ async fn admin_session_login_me_reverb_auth_and_logout_work_end_to_end(
         })
     });
 
-    let csrf_token = login.json()["reverb"]["csrf_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let csrf_token = login.json()["reverb"]["csrf_token"].as_str().unwrap().to_owned();
 
     // Check session using cookies from login.
     app.get("/api/admin/me")
@@ -140,10 +132,7 @@ async fn admin_session_login_me_reverb_auth_and_logout_work_end_to_end(
         .assert_json_matches(|json| json.has("auth").etc());
 
     // Logout invalidates session.
-    let logout = app
-        .post("/api/admin/logout")
-        .with_cookies_from(&login)
-        .await;
+    let logout = app.post("/api/admin/logout").with_cookies_from(&login).await;
     logout.assert_no_content();
 
     app.get("/api/admin/me")
@@ -155,17 +144,12 @@ async fn admin_session_login_me_reverb_auth_and_logout_work_end_to_end(
 }
 
 #[laravel::test(app = app_with_reverb_and_cors)]
-async fn cors_allows_nextjs_origin_with_credentials_on_api_and_broadcasting(
-    app: Application,
-) -> laravel::Result<()> {
+async fn cors_allows_nextjs_origin_with_credentials_on_api_and_broadcasting(app: Application) -> laravel::Result<()> {
     for path in ["/api/admin/login", "/api/admin/me", "/broadcasting/auth"] {
         app.request(Method::OPTIONS, path)
             .header("origin", "http://127.0.0.1:3000")
             .header("access-control-request-method", "POST")
-            .header(
-                "access-control-request-headers",
-                "content-type,x-csrf-token",
-            )
+            .header("access-control-request-headers", "content-type,x-csrf-token")
             .await
             .assert_header("access-control-allow-origin", "http://127.0.0.1:3000")
             .assert_header("access-control-allow-credentials", "true");
@@ -175,9 +159,7 @@ async fn cors_allows_nextjs_origin_with_credentials_on_api_and_broadcasting(
 }
 
 #[laravel::test(app = app_with_reverb_and_cors)]
-async fn admin_create_command_creates_and_updates_admin_user(
-    app: Application,
-) -> laravel::Result<()> {
+async fn admin_create_command_creates_and_updates_admin_user(app: Application) -> laravel::Result<()> {
     app.command_args([
         "admin:create",
         "--name",
@@ -208,9 +190,7 @@ async fn admin_create_command_creates_and_updates_admin_user(
 }
 
 #[laravel::test(app = app_with_public_reverb_and_trusted_proxies)]
-async fn admin_session_returns_public_reverb_overrides_behind_proxy(
-    app: Application,
-) -> laravel::Result<()> {
+async fn admin_session_returns_public_reverb_overrides_behind_proxy(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
 
     app.get("/api/admin/me")
@@ -234,4 +214,19 @@ async fn admin_session_returns_public_reverb_overrides_behind_proxy(
         });
 
     Ok(())
+}
+
+#[test]
+fn proxy_config_strips_wildcard_in_production() {
+    let prod = app::config::services::ProxyConfig {
+        app_env: "production".to_owned(),
+        trusted_proxies: Some("*, 127.0.0.1, 172.16.0.0/12".to_owned()),
+    };
+    assert_eq!(prod.parsed_proxies(), vec!["127.0.0.1", "172.16.0.0/12"]);
+
+    let prod_wildcard_only = app::config::services::ProxyConfig {
+        app_env: "production".to_owned(),
+        trusted_proxies: Some("*".to_owned()),
+    };
+    assert!(prod_wildcard_only.parsed_proxies().is_empty());
 }

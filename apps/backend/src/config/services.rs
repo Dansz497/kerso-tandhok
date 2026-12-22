@@ -12,13 +12,64 @@ pub struct PaymentGateway {
     pub provider: Option<String>,
     #[env("PAYMENT_WEBHOOK_SECRET")]
     pub webhook_secret: Option<String>,
+    #[env("MIDTRANS_SERVER_KEY")]
+    pub midtrans_server_key: Option<String>,
+    #[env("MIDTRANS_SIGNATURE_KEY")]
+    pub midtrans_signature_key: Option<String>,
+    #[env("MIDTRANS_IS_PRODUCTION", default = false)]
+    pub midtrans_is_production: bool,
 }
 
 impl PaymentGateway {
-    pub fn is_configured(&self) -> bool {
+    pub fn normalized_provider(&self) -> Option<String> {
         self.provider
             .as_deref()
-            .is_some_and(|value| !value.trim().is_empty())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_ascii_lowercase)
+    }
+
+    pub fn midtrans_server_key(&self) -> Option<&str> {
+        self.midtrans_server_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    }
+
+    pub fn midtrans_webhook_signing_key(&self) -> Option<&str> {
+        self.midtrans_signature_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .or_else(|| self.midtrans_server_key())
+    }
+
+    pub fn is_midtrans_configured(&self) -> bool {
+        self.normalized_provider().as_deref() == Some("midtrans") && self.midtrans_server_key().is_some()
+    }
+
+    pub fn is_configured(&self) -> bool {
+        match self.normalized_provider().as_deref() {
+            Some("midtrans") => self.midtrans_server_key().is_some(),
+            Some(_) => true,
+            None => false,
+        }
+    }
+
+    pub fn midtrans_snap_base_url(&self) -> &'static str {
+        if self.midtrans_is_production {
+            "https://app.midtrans.com"
+        } else {
+            "https://app.sandbox.midtrans.com"
+        }
+    }
+
+    pub fn midtrans_core_base_url(&self) -> &'static str {
+        if self.midtrans_is_production {
+            "https://api.midtrans.com"
+        } else {
+            "https://api.sandbox.midtrans.com"
+        }
     }
 }
 
@@ -72,18 +123,23 @@ impl ReverbClientConfig {
 
 #[derive(Debug, Clone, Section)]
 pub struct ProxyConfig {
+    #[env("APP_ENV", default = "local")]
+    pub app_env: String,
     #[env("TRUSTED_PROXIES")]
     pub trusted_proxies: Option<String>,
 }
 
 impl ProxyConfig {
     pub fn parsed_proxies(&self) -> Vec<String> {
+        let allow_wildcard = matches!(self.app_env.as_str(), "local" | "testing");
+
         self.trusted_proxies
             .as_deref()
             .map(|raw| {
                 raw.split(',')
                     .map(str::trim)
                     .filter(|value| !value.is_empty())
+                    .filter(|value| allow_wildcard || *value != "*")
                     .map(str::to_owned)
                     .collect()
             })
@@ -111,8 +167,26 @@ impl SocialAuthConfig {
     }
 }
 
+const LOCAL_DEV_OTP_FALLBACK_KEY: &str = "kerso-tandhok-local-otp-key";
+
 #[derive(Debug, Clone, Section)]
 pub struct AppSecretConfig {
-    #[env("APP_KEY", default = "kerso-tandhok-local-otp-key")]
-    pub app_key: String,
+    #[env("APP_ENV", default = "local")]
+    pub app_env: String,
+    #[env("APP_KEY")]
+    pub app_key: Option<String>,
+}
+
+impl AppSecretConfig {
+    pub fn otp_signing_key(&self) -> laravel::Result<&str> {
+        if let Some(key) = self.app_key.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+            return Ok(key);
+        }
+
+        if matches!(self.app_env.as_str(), "local" | "testing") {
+            return Ok(LOCAL_DEV_OTP_FALLBACK_KEY);
+        }
+
+        Err(laravel::abort(500))
+    }
 }
