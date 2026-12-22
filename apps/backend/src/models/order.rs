@@ -128,11 +128,7 @@ impl Order {
         matches!(self.status, OrderStatus::PesananDibuat | OrderStatus::Memasak)
     }
 
-    pub fn can_add_items_on_same_ticket(
-        &self,
-        payment_method: PaymentMethod,
-        max_add_on_count: Option<i16>,
-    ) -> bool {
+    pub fn can_add_items_on_same_ticket(&self, payment_method: PaymentMethod, max_add_on_count: Option<i16>) -> bool {
         match self.status {
             OrderStatus::MenungguPembayaran => true,
             OrderStatus::PesananDibuat => {
@@ -153,5 +149,9 @@ impl Order {
             self.status,
             OrderStatus::MenungguPembayaran | OrderStatus::PesananDibuat | OrderStatus::Memasak
         )
+    }
+
+    pub fn can_cancel(&self) -> bool {
+        self.status == OrderStatus::MenungguPembayaran
     }
 }

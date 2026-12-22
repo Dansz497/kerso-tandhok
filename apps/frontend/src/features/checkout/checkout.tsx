@@ -11,7 +11,8 @@ import type { Store } from '@/features/catalog/types';
 import { DeliveryFields, fulfillmentInput, type LocationQuote } from '@/features/orders/delivery-fields';
 import { payments } from '@/features/orders/labels';
 import { saveTicket } from '@/features/orders/ticket-storage';
-import type { Fulfillment, PaymentMethod } from '@/features/orders/types';
+import type { Fulfillment, PaymentMethod, VaBank } from '@/features/orders/types';
+import { VaBankField } from '@/features/payments/va-bank-field';
 import { errorMessage } from '@/lib/http';
 import { CartSummary } from './cart-summary';
 import styles from './checkout.module.css';
@@ -21,6 +22,7 @@ export function Checkout({ store }: { store: Store | null }) {
   const router = useRouter();
   const [method, setMethod] = useState<Fulfillment>('pickup');
   const [payment, setPayment] = useState<PaymentMethod>('cash_on_pickup');
+  const [vaBank, setVaBank] = useState<VaBank>('bca');
   const [location, setLocation] = useState<LocationQuote | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -42,6 +44,7 @@ export function Checkout({ store }: { store: Store | null }) {
     try {
       const order = await ordersApi.create({
         ...receiving, payment_method: payment, items: cart.map(itemInput),
+        ...(payment === 'va' ? { va_bank: vaBank } : {}),
         customer_name: String(form.get('name')).trim(), customer_whatsapp: String(form.get('whatsapp')).trim(),
       });
       saveTicket(order.public_token);
@@ -90,6 +93,7 @@ export function Checkout({ store }: { store: Store | null }) {
               ))}
             </select>
           </label>
+          {payment === 'va' && <VaBankField value={vaBank} onChange={setVaBank} disabled={!canPayOnline} />}
           {store && !canPayOnline && <p id="online-payment-status" className="notice" role="status">
             {quoteNeedsAdmin ? 'Nomor WhatsApp warung belum tersedia untuk konfirmasi ongkir.' : 'Pembayaran online belum tersedia. Untuk memesan sekarang, pilih Ambil Sendiri dan Bayar di Tempat.'}
           </p>}

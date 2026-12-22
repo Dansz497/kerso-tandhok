@@ -3,6 +3,7 @@ pub mod delivery_quotes;
 pub mod member_auth;
 pub mod menus;
 pub mod order_addons;
+pub mod order_cancellations;
 pub mod order_switches;
 pub mod orders;
 pub mod payment_webhooks;

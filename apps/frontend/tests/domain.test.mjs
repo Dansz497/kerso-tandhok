@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveApiUrl } from '../src/config/env.ts';
 import { addLine, cartLine, cartTotal, itemInput, maxCartLines, validLine } from '../src/features/cart/model.ts';
+import { createOrdersApi } from '../src/features/orders/api.ts';
 import { ticketToken } from '../src/features/orders/ticket-storage.ts';
 import { qrisImageUrl, snapCheckoutUrl } from '../src/features/payments/urls.ts';
 
@@ -39,6 +40,23 @@ test('Ticket lookup only passes a UUID to the local ticket route', () => {
   assert.equal(ticketToken('javascript:alert(1)'), null);
 });
 
+test('Order cancellation and VA add-ons use the encoded ticket path and include credentials', async () => {
+  const requests = [];
+  const cancelled = { status: 'dibatalkan', actions: { can_cancel: false } };
+  const api = createOrdersApi(async (path, options) => {
+    requests.push({ path, options });
+    return { data: path.endsWith('/cancel') ? cancelled : {} };
+  });
+  const addon = { payment_method: 'va', va_bank: 'bri', items: [] };
+
+  await api.addItems('ticket/id', addon);
+  assert.equal(await api.cancel('ticket/id'), cancelled);
+  assert.deepEqual(requests, [
+    { path: '/api/orders/ticket%2Fid/addons', options: { method: 'POST', body: addon, credentials: 'include' } },
+    { path: '/api/orders/ticket%2Fid/cancel', options: { method: 'POST', credentials: 'include' } },
+  ]);
+});
+
 test('Midtrans instructions accept hosted checkout and QR images from the expected origins', () => {
   const api = 'http://127.0.0.1:8000';
   const snap = 'https://app.sandbox.midtrans.com/snap/v2/vtweb/sandbox-test';
@@ -48,6 +66,8 @@ test('Midtrans instructions accept hosted checkout and QR images from the expect
   assert.equal(snapCheckoutUrl('http://app.midtrans.com/pay'), null);
   assert.equal(snapCheckoutUrl('javascript:alert(1)'), null);
   assert.equal(qrisImageUrl(qris, api), qris);
+  const gopay = 'https://api.sandbox.midtrans.com/v2/gopay/test/qr-code';
+  assert.equal(qrisImageUrl(gopay, api), gopay);
   assert.equal(qrisImageUrl('/storage/test-qr.png', api), `${api}/storage/test-qr.png`);
   assert.equal(qrisImageUrl('//example.test/test-qr.png', api), null);
 });

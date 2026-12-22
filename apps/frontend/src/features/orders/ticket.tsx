@@ -7,6 +7,7 @@ import { ordersApi } from '@/di/services';
 import { whatsapp } from '@/lib/format';
 import { Dialog } from '@/ui/dialog';
 import { TicketAddon } from './ticket-addon';
+import { TicketCancellation } from './ticket-cancellation';
 import { PaymentStatus } from './payment-status';
 import { TicketItems, TicketProgress, TicketSummary } from './ticket-details';
 import { saveTicket } from './ticket-storage';
@@ -40,7 +41,7 @@ export function Ticket({ initial, phone }: { initial: Order; phone: string | nul
         if (controller.signal.aborted || revision.current !== requestRevision) return;
         setOrder(next);
         setOffline(false);
-      } catch { if (!controller.signal.aborted) setOffline(true); }
+      } catch { if (!controller.signal.aborted && revision.current === requestRevision) setOffline(true); }
       finally {
         checking = false;
         if (!controller.signal.aborted) timer = setTimeout(poll, 10000);
@@ -79,6 +80,7 @@ export function Ticket({ initial, phone }: { initial: Order; phone: string | nul
         <div className="row">
           {order.actions.can_add_items_same_ticket && <button className="btn outline" onClick={() => setPanel('addon')}>+ Tambah Pesanan</button>}
           {order.actions.can_switch_fulfillment_method && <button className="btn outline" onClick={() => setPanel('switch')}>Ganti Metode</button>}
+          {order.actions.can_cancel === true && <TicketCancellation token={token} onUpdate={update} />}
           <Link className="btn ghost" href={routes.menu}>Buat Pesanan Baru</Link>
           {chat && <a href={chat} className="btn primary">Chat WhatsApp</a>}
         </div>

@@ -5,7 +5,7 @@ use laravel::session::StartSession;
 use serde_json::json;
 
 use crate::http::handlers::{
-    admin, delivery_quotes, member_auth, menus, order_addons, order_switches, orders,
+    admin, delivery_quotes, member_auth, menus, order_addons, order_cancellations, order_switches, orders,
     payment_webhooks, store,
 };
 use crate::http::middleware::ensure_admin;
@@ -35,6 +35,11 @@ pub fn routes(route: &mut Router) {
         .middleware(EncryptCookies::default())
         .middleware(StartSession)
         .middleware(Throttle::per_minute(20).bucket("order-switches"));
+    route
+        .post("/orders/{order}/cancel", order_cancellations::store)
+        .middleware(EncryptCookies::default())
+        .middleware(StartSession)
+        .middleware(Throttle::per_minute(20).bucket("order-cancels"));
 
     route.post("/webhooks/payments/{provider}", payment_webhooks::store);
 
@@ -83,21 +88,12 @@ pub fn routes(route: &mut Router) {
                 route.post("/menus/{menu}/image", admin::menu_images::store);
 
                 route.post("/menus/{menu}/variants", admin::menu_variants::store);
-                route.patch(
-                    "/menus/{menu}/variants/{menu_variant}",
-                    admin::menu_variants::update,
-                );
-                route.delete(
-                    "/menus/{menu}/variants/{menu_variant}",
-                    admin::menu_variants::destroy,
-                );
+                route.patch("/menus/{menu}/variants/{menu_variant}", admin::menu_variants::update);
+                route.delete("/menus/{menu}/variants/{menu_variant}", admin::menu_variants::destroy);
 
                 route.get("/orders", admin::orders::index);
                 route.patch("/orders/{order}/status", admin::order_statuses::update);
-                route.patch(
-                    "/orders/{order}/out-of-radius",
-                    admin::out_of_radius_orders::update,
-                );
+                route.patch("/orders/{order}/out-of-radius", admin::out_of_radius_orders::update);
             });
         });
 }
