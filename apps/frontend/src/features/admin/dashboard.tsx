@@ -61,7 +61,7 @@ export function AdminDashboard({ session, onLogout }: { session: AdminSession; o
         </header>
         {message && <p className="notice" data-tone="error" role="alert">{message}</p>}
         {tab === 'orders' && <AdminOrdersView orders={orders} error={error} refresh={refresh} />}
-        {tab !== 'store' && <AdminCatalog />}
+        {tab === 'menu' && <AdminCatalog />}
         {tab === 'store' && <StoreSettings />}
       </div>
     </main>

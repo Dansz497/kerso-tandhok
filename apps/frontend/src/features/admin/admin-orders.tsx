@@ -39,20 +39,20 @@ function OrderCard({ order, refresh, alert }: { order: Order; refresh: () => voi
     const value = Number(new FormData(event.currentTarget).get('fee'));
     void mutate(() => adminApi.outOfRadius(order.public_token, value));
   }
-  return <article className="panel stack">
+  return <article className={`${styles.orderCard} stack`} data-alert={alert}>
     <div className="split"><h3 className="number">{order.formatted_ticket ?? 'Belum Bertiket'}</h3><span className="pill" data-tone={alert ? 'warm' : undefined}>{statusLabel(order.status, order.fulfillment_method)}</span></div>
-    <strong>{order.customer_name} · {fulfillmentLabel[order.fulfillment_method]}</strong>
-    {order.scheduled_pickup_at && <p>{dateTime(order.scheduled_pickup_at)}</p>}
-    <p className="muted">{order.items.map(item => `${item.quantity}× ${item.menu_name}${item.variant_name ? ` (${item.variant_name})` : ''}`).join(', ')}</p>
-    {order.items.some(item => item.notes) && <p className="muted">{order.items.filter(item => item.notes).map(item => `${item.menu_name}: ${item.notes}`).join(' · ')}</p>}
+    <strong>{order.customer_name} <span className="text-soft">· {fulfillmentLabel[order.fulfillment_method]}</span></strong>
+    {order.scheduled_pickup_at && <p className="text-soft">{dateTime(order.scheduled_pickup_at)}</p>}
+    <p className="text-soft">{order.items.map(item => `${item.quantity}× ${item.menu_name}${item.variant_name ? ` (${item.variant_name})` : ''}`).join(', ')}</p>
+    {order.items.some(item => item.notes) && <p className="text-soft">{order.items.filter(item => item.notes).map(item => `${item.menu_name}: ${item.notes}`).join(' · ')}</p>}
     <strong className="number">{money(order.pricing.total_amount)}</strong>
     {message && <p className="notice" data-tone="error" role="alert">{message}</p>}
     {alert === 'out_of_radius' ? <form className="stack" onSubmit={setFee}>
       <label className="field">Ongkir kurir (Rp)<input name="fee" type="number" min="0" max="2147483647" required /></label>
       <button className="btn primary" disabled={busy}>Tetapkan Ongkir</button>
-    </form> : alert ? <button type="button" className="btn outline" disabled={busy} onClick={() => mutate(() => adminApi.setStatus(order.public_token, undefined, true))}>Tandai Ditangani</button> : next && <div className="row">
+    </form> : alert ? <button type="button" className="btn dark" disabled={busy} onClick={() => mutate(() => adminApi.setStatus(order.public_token, undefined, true))}>Tandai Ditangani</button> : next && <div className="row">
       <button type="button" className="btn primary" disabled={busy} onClick={() => mutate(() => adminApi.setStatus(order.public_token, next))}>{statusLabel(next, order.fulfillment_method)}</button>
-      {next !== 'selesai' && <button type="button" className="btn outline" disabled={busy} onClick={() => {
+      {next !== 'selesai' && <button type="button" className="btn dark" disabled={busy} onClick={() => {
         if (window.confirm('Batalkan pesanan ini?')) void mutate(() => adminApi.setStatus(order.public_token, 'dibatalkan'));
       }}>Batalkan</button>}
     </div>}
@@ -62,8 +62,21 @@ function OrderCard({ order, refresh, alert }: { order: Order; refresh: () => voi
 export function AdminOrdersView({ orders, error, refresh }: { orders: AdminOrders | null; error: string; refresh: () => void }) {
   const [tab, setTab] = useState<'queue_now' | 'scheduled_pickups'>('queue_now');
   const queue = orders?.[tab] ?? [];
+  const alerts = orders ? Object.entries(orders.alerts).filter(([, entries]) => entries.length > 0) : [];
   return (
     <section className="stack">
+      {alerts.length > 0 && <section className={`${styles.alerts} stack`} aria-labelledby="admin-alerts-title">
+        <h2 id="admin-alerts-title">Perlu Tindakan</h2>
+        <div className={`${styles.ordersGrid} items-start`}>
+          {alerts.map(([key, entries]) => {
+            const alert = key as keyof typeof labels;
+            return <div className="stack" key={key}>
+              <h3 className="text-base">{labels[alert]}</h3>
+              <div className={styles.ordersGrid}>{entries.map(order => <OrderCard key={order.public_token} order={order} alert={alert} refresh={refresh} />)}</div>
+            </div>;
+          })}
+        </div>
+      </section>}
       <div className="split">
         <div className="row" role="group" aria-label="Jenis antrean">
           <button className={`btn ${tab === 'queue_now' ? 'primary' : 'outline'}`} aria-pressed={tab === 'queue_now'} onClick={() => setTab('queue_now')}>Antrean Sekarang ({orders?.queue_now.length ?? '–'})</button>
@@ -72,10 +85,6 @@ export function AdminOrdersView({ orders, error, refresh }: { orders: AdminOrder
         <button className="btn outline" onClick={refresh}>Perbarui</button>
       </div>
       {error && <p role="alert" className="notice" data-tone="error">{error}</p>}
-      {orders && Object.entries(orders.alerts).map(([key, entries]) => entries.length > 0 && <section className="stack" key={key}>
-        <h2>{labels[key as keyof typeof labels]}</h2>
-        <div className={styles.ordersGrid}>{entries.map(order => <OrderCard key={order.public_token} order={order} alert={key as keyof typeof labels} refresh={refresh} />)}</div>
-      </section>)}
       {tab === 'queue_now' && queue.length > 0 ? (
         <>
           <div className={styles.board}>

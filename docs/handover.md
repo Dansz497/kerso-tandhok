@@ -501,6 +501,13 @@ Seluruh endpoint API di bawah mendukung cookie sesi (`credentials: "include"`). 
 - **`GET /api/me/orders`** (`200 OK` | `401` guest): mengembalikan `{ "data": OrderResource[], "meta": { "total": 1 } }` milik member terautentikasi (diurutkan terbaru dulu; pesanan guest milik orang lain tidak pernah bocor).
 
 ### Permintaan Backend -> Frontend (Diisi Antigravity untuk Codex)
+- **[FE-UI-001] Pisahkan section tab Admin & samakan warna kartu tiket Admin dengan tiket user (`FIXED` 2026-12-22 via Codex CLI):**
+  - **Masalah:** Di `apps/frontend/src/features/admin/dashboard.tsx`, kondisi `tab !== 'store'` menumpuk `AdminCatalog` di bawah papan `AdminOrdersView` pada tab **Pesanan**, dan `OrderCard` memakai kartu putih `.panel` yang sama persis dengan kartu menu di `AdminCatalog`.
+  - **Perbaikan Codex (`dashboard.tsx`, `admin-orders.tsx`, `admin.module.css`):**
+    1. Tiap tab sidebar Admin kini merender 1 section terpisah (`tab === 'orders'` -> `AdminOrdersView`, `tab === 'menu'` -> `AdminCatalog`, `tab === 'store'` -> `StoreSettings`).
+    2. Section **Perlu Tindakan** diberi wadah tersendiri (`.alerts`) di atas papan antrean.
+    3. `OrderCard` memakai palet gelap hangat yang sama dengan kartu tiket pelanggan (`linear-gradient(135deg, var(--deep), var(--panel))`, teks `var(--cream)`, nomor tiket emas `#ffd783`, detail `var(--soft)`, border emas untuk alert, tombol sekunder `.btn.dark`), sementara kartu **Katalog Menu** tetap putih bersih `.panel`.
+  - **Verifikasi:** `npm run lint`, `npm run typecheck`, `npm test` (`4/4`), dan `npm run build` lulus di `apps/frontend` serta disinkronkan ke demo lokal `C:\Users\sixsy\kerso-tandhok-demo`.
 - **[FE-BUG-001] Login Admin & Member mental balik ke form login tanpa error saat diakses via `http://localhost:3000` (terbuka — 2026-12-21):**
   - **Bukti Playwright CLI:**
     - Akses `http://127.0.0.1:3000/admin` -> **LULUS PENUH** (`POST /api/admin/login` `200`, cookie `kerso_tandhok_session` tersimpan, `POST /broadcasting/auth` `200`, Reverb `Terhubung`, `GET /api/admin/orders|menus|settings` `200`).
