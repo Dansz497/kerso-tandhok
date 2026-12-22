@@ -9,17 +9,17 @@ use serde_json::json;
 
 use crate::actions::delivery;
 use crate::events::{
-    OrderAddonAdded, OrderConfirmed, OrderLatePaymentFlagged, OrderMethodSwitched,
-    OrderStatusChanged,
+    OrderAddonAdded, OrderConfirmed, OrderLatePaymentFlagged, OrderMethodSwitched, OrderStatusChanged,
 };
 use crate::models::{
-    ActorType, AddonStatus, FulfillmentMethod, Menu, MenuVariant, Order, OrderAddon, OrderEvent,
-    OrderItem, OrderStatus, PaymentMethod, PaymentStatus, PendingAddonItem, QueueKind, Setting,
+    ActorType, AddonStatus, FulfillmentMethod, Menu, MenuVariant, Order, OrderAddon, OrderEvent, OrderItem,
+    OrderStatus, PaymentMethod, PaymentStatus, PendingAddonItem, QueueKind, Setting,
 };
 use crate::workflows::{AwaitAddonPayment, AwaitDeliverySwitchPayment, AwaitOrderPayment};
 
 const STORE_TIMEZONE: &str = "Asia/Jakarta";
 
+#[derive(Clone)]
 pub struct OrderItemInput {
     pub menu_id: i64,
     pub menu_variant_id: Option<i64>,
@@ -97,8 +97,7 @@ pub async fn create(params: CreateOrderParams) -> laravel::Result<Order> {
         invalid!(store => "Warung sedang tutup.");
     }
 
-    if params.fulfillment_method == FulfillmentMethod::Delivery
-        && params.payment_method == PaymentMethod::CashOnPickup
+    if params.fulfillment_method == FulfillmentMethod::Delivery && params.payment_method == PaymentMethod::CashOnPickup
     {
         invalid!(payment_method => "Bayar di Tempat hanya tersedia untuk Pickup.");
     }
@@ -127,16 +126,7 @@ pub async fn create(params: CreateOrderParams) -> laravel::Result<Order> {
                 None => QueueKind::Now,
             };
 
-            (
-                queue_kind,
-                params.scheduled_pickup_at,
-                None,
-                None,
-                None,
-                None,
-                false,
-                0,
-            )
+            (queue_kind, params.scheduled_pickup_at, None, None, None, None, false, 0)
         }
         FulfillmentMethod::Delivery => {
             let mut errors = InvalidInput::new();
@@ -181,42 +171,35 @@ pub async fn create(params: CreateOrderParams) -> laravel::Result<Order> {
         ActorType::Guest
     };
 
-    let is_cash_pickup = params.fulfillment_method == FulfillmentMethod::Pickup
-        && params.payment_method == PaymentMethod::CashOnPickup;
+    let is_cash_pickup =
+        params.fulfillment_method == FulfillmentMethod::Pickup && params.payment_method == PaymentMethod::CashOnPickup;
     let should_start_countdown = !is_cash_pickup && !is_out_of_radius;
 
     let order = db::transaction(async |tx| {
-        let (ticket_date, ticket_number, status, payment_status, payment_expires_at) =
-            if is_cash_pickup {
-                let (date, number) = allocate_ticket(tx, &setting).await?;
-                (
-                    Some(date),
-                    Some(number),
-                    OrderStatus::PesananDibuat,
-                    PaymentStatus::CashOnPickup,
-                    None,
-                )
-            } else if is_out_of_radius {
-                // Out-of-radius orders wait for admin WhatsApp confirmation before countdown starts.
-                (
-                    None,
-                    None,
-                    OrderStatus::MenungguPembayaran,
-                    PaymentStatus::Unpaid,
-                    None,
-                )
-            } else {
-                let expires_at = now
-                    .plus(i64::from(setting.payment_countdown_seconds).seconds())
-                    .timestamp();
-                (
-                    None,
-                    None,
-                    OrderStatus::MenungguPembayaran,
-                    PaymentStatus::Unpaid,
-                    Some(expires_at),
-                )
-            };
+        let (ticket_date, ticket_number, status, payment_status, payment_expires_at) = if is_cash_pickup {
+            let (date, number) = allocate_ticket(tx, &setting).await?;
+            (
+                Some(date),
+                Some(number),
+                OrderStatus::PesananDibuat,
+                PaymentStatus::CashOnPickup,
+                None,
+            )
+        } else if is_out_of_radius {
+            // Out-of-radius orders wait for admin WhatsApp confirmation before countdown starts.
+            (None, None, OrderStatus::MenungguPembayaran, PaymentStatus::Unpaid, None)
+        } else {
+            let expires_at = now
+                .plus(i64::from(setting.payment_countdown_seconds).seconds())
+                .timestamp();
+            (
+                None,
+                None,
+                OrderStatus::MenungguPembayaran,
+                PaymentStatus::Unpaid,
+                Some(expires_at),
+            )
+        };
 
         let order = create!(Order {
             public_token: str::uuid7(),
@@ -289,8 +272,7 @@ pub async fn create(params: CreateOrderParams) -> laravel::Result<Order> {
     if is_cash_pickup {
         dispatch_confirmed(&order).await?;
     } else if should_start_countdown {
-        let wait_seconds =
-            i64::from(setting.payment_countdown_seconds) + i64::from(setting.payment_grace_seconds);
+        let wait_seconds = i64::from(setting.payment_countdown_seconds) + i64::from(setting.payment_grace_seconds);
         AwaitOrderPayment {
             order_id: order.id,
             wait_seconds,
@@ -338,11 +320,7 @@ pub async fn expire_if_unpaid(order_id: i64) -> laravel::Result<bool> {
 
 pub async fn expire_addon_if_unpaid(addon_id: i64) -> laravel::Result<bool> {
     db::transaction(async |_tx| {
-        let Some(mut addon) = OrderAddon::query()
-            .filter(OrderAddon::id.eq(addon_id))
-            .first()
-            .await?
-        else {
+        let Some(mut addon) = OrderAddon::query().filter(OrderAddon::id.eq(addon_id)).first().await? else {
             return Ok(false);
         };
 
@@ -377,9 +355,7 @@ pub async fn revert_pending_delivery_switch(order_id: i64) -> laravel::Result<bo
             return Ok(false);
         };
 
-        if order.pending_delivery_switch_expires_at.is_none()
-            || order.fulfillment_method != FulfillmentMethod::Pickup
-        {
+        if order.pending_delivery_switch_expires_at.is_none() || order.fulfillment_method != FulfillmentMethod::Pickup {
             return Ok(false);
         }
 
@@ -412,9 +388,7 @@ pub async fn revert_pending_delivery_switch(order_id: i64) -> laravel::Result<bo
     .await
 }
 
-pub async fn handle_payment_webhook(
-    params: PaymentWebhookParams,
-) -> laravel::Result<(Order, WebhookOutcome)> {
+pub async fn handle_payment_webhook(params: PaymentWebhookParams) -> laravel::Result<(Order, WebhookOutcome)> {
     if let Some(addon) = find_webhook_addon(
         params.addon_public_token,
         params.order_public_token,
@@ -425,11 +399,7 @@ pub async fn handle_payment_webhook(
         return handle_addon_payment_webhook(addon, params).await;
     }
 
-    let order = find_webhook_order(
-        params.order_public_token,
-        params.payment_reference.as_deref(),
-    )
-    .await?;
+    let order = find_webhook_order(params.order_public_token, params.payment_reference.as_deref()).await?;
     let setting = Setting::current().await?;
 
     if params.status != WebhookPaymentStatus::Paid {
@@ -451,11 +421,27 @@ pub async fn handle_payment_webhook(
     let event_id = params.event_id;
 
     let (updated_order, outcome) = db::transaction(async |tx| {
+        lock_order_row(tx, order.id).await?;
         let mut order = Order::query().find_or_fail(order.id).await?;
 
         if order.pending_delivery_switch_expires_at.is_some()
             && order.fulfillment_method == FulfillmentMethod::Pickup
+            && matches!(order.status, OrderStatus::PesananDibuat | OrderStatus::Memasak)
+            && order.ticket_number.is_some()
+            && matches!(order.payment_status, PaymentStatus::CashOnPickup | PaymentStatus::Paid)
         {
+            let expected_switch_amount = if order.payment_status == PaymentStatus::Paid {
+                order.delivery_fee
+            } else {
+                order.total_amount
+            };
+
+            if paid_amount != Some(expected_switch_amount) {
+                invalid!(
+                    paid_amount => "Nominal pembayaran ganti metode tidak sesuai dengan tagihan."
+                );
+            }
+
             update!(order {
                 fulfillment_method: FulfillmentMethod::Delivery,
                 queue_kind: QueueKind::Now,
@@ -492,6 +478,10 @@ pub async fn handle_payment_webhook(
         }
 
         if order.status == OrderStatus::MenungguPembayaran {
+            if paid_amount != Some(order.total_amount) {
+                invalid!(paid_amount => "Nominal pembayaran tidak sesuai dengan total tagihan.");
+            }
+
             let (ticket_date, ticket_number) = allocate_ticket(tx, &setting).await?;
 
             update!(order {
@@ -611,10 +601,7 @@ pub async fn add_items(
                 invalid!(payment_method => "Metode bayar berbeda wajib Buat Pesanan Baru dengan tiket baru.");
             }
             if OrderAddon::query()
-                .filter(
-                    OrderAddon::order_id.eq(order.id)
-                        & OrderAddon::status.eq(AddonStatus::PendingPayment),
-                )
+                .filter(OrderAddon::order_id.eq(order.id) & OrderAddon::status.eq(AddonStatus::PendingPayment))
                 .exists()
                 .await?
             {
@@ -629,10 +616,7 @@ pub async fn add_items(
         OrderStatus::Memasak => {
             invalid!(status => "Pesanan sedang dimasak. Hubungi admin via WhatsApp untuk perubahan.");
         }
-        OrderStatus::ProsesPengantaran
-        | OrderStatus::Selesai
-        | OrderStatus::Dibatalkan
-        | OrderStatus::Kedaluwarsa => {
+        OrderStatus::ProsesPengantaran | OrderStatus::Selesai | OrderStatus::Dibatalkan | OrderStatus::Kedaluwarsa => {
             invalid!(status => "Pesanan sudah terkunci dan tidak dapat ditambah.");
         }
     }
@@ -643,8 +627,12 @@ pub async fn add_items(
     if order.status == OrderStatus::MenungguPembayaran {
         let added_items_count = prepared_items.len();
 
-        db::transaction(async |_tx| {
+        db::transaction(async |tx| {
+            lock_order_row(tx, order.id).await?;
             let mut order = Order::query().find_or_fail(order.id).await?;
+            if order.status != OrderStatus::MenungguPembayaran {
+                invalid!(status => "Status pesanan telah berubah. Muat ulang halaman tiket.");
+            }
             let Some(next_subtotal) = order.subtotal.checked_add(added_subtotal) else {
                 invalid!(items => "Subtotal pesanan melebihi batas.");
             };
@@ -718,7 +706,30 @@ pub async fn add_items(
         .collect();
     let added_items_count = payload_items.len();
 
-    let addon = db::transaction(async |_tx| {
+    let addon = db::transaction(async |tx| {
+        // Lock the parent order row so concurrent add-on requests cannot race past pending/limit checks.
+        lock_order_row(tx, order.id).await?;
+        let order = Order::query().find_or_fail(order.id).await?;
+
+        if order.status != OrderStatus::PesananDibuat {
+            invalid!(status => "Pesanan tidak lagi dapat ditambah pada tiket yang sama.");
+        }
+        if !order.payment_method.is_online() || order.payment_method != payment_method {
+            invalid!(payment_method => "Metode bayar berbeda wajib Buat Pesanan Baru dengan tiket baru.");
+        }
+        if OrderAddon::query()
+            .filter(OrderAddon::order_id.eq(order.id) & OrderAddon::status.eq(AddonStatus::PendingPayment))
+            .exists()
+            .await?
+        {
+            invalid!(pending_addon => "Masih ada tagihan tambahan yang menunggu pembayaran.");
+        }
+        if let Some(limit) = setting.max_add_on_count
+            && order.addon_count >= limit
+        {
+            invalid!(addon_limit => "Batas tambah pesanan pada tiket ini sudah tercapai. Silakan Buat Pesanan Baru.");
+        }
+
         let addon = create!(OrderAddon {
             public_token: str::uuid7(),
             order: &order,
@@ -750,8 +761,7 @@ pub async fn add_items(
     })
     .await?;
 
-    let wait_seconds =
-        i64::from(setting.payment_countdown_seconds) + i64::from(setting.payment_grace_seconds);
+    let wait_seconds = i64::from(setting.payment_countdown_seconds) + i64::from(setting.payment_grace_seconds);
     AwaitAddonPayment {
         addon_id: addon.id,
         wait_seconds,
@@ -937,14 +947,12 @@ pub async fn switch_fulfillment(
 
             let updated_order = db::transaction(async |_tx| {
                 let mut order = Order::query().find_or_fail(order.id).await?;
-                let refund_pending =
-                    order.payment_status == PaymentStatus::Paid && order.delivery_fee > 0;
-                let (next_delivery_fee, next_total) =
-                    if order.status == OrderStatus::MenungguPembayaran {
-                        (0, (order.subtotal - order.discount_amount).max(0))
-                    } else {
-                        (order.delivery_fee, order.total_amount)
-                    };
+                let refund_pending = order.payment_status == PaymentStatus::Paid && order.delivery_fee > 0;
+                let (next_delivery_fee, next_total) = if order.status == OrderStatus::MenungguPembayaran {
+                    (0, (order.subtotal - order.discount_amount).max(0))
+                } else {
+                    (order.delivery_fee, order.total_amount)
+                };
 
                 update!(order {
                     fulfillment_method: FulfillmentMethod::Pickup,
@@ -1023,10 +1031,7 @@ pub async fn advance_status(
             })
             .await?;
         } else {
-            update!(order {
-                status: next_status,
-            })
-            .await?;
+            update!(order { status: next_status }).await?;
         }
 
         if changed || clear_alerts {
@@ -1105,8 +1110,7 @@ pub async fn set_out_of_radius_fee(order: Order, delivery_fee: i32) -> laravel::
     })
     .await?;
 
-    let wait_seconds =
-        i64::from(setting.payment_countdown_seconds) + i64::from(setting.payment_grace_seconds);
+    let wait_seconds = i64::from(setting.payment_countdown_seconds) + i64::from(setting.payment_grace_seconds);
     AwaitOrderPayment {
         order_id: order.id,
         wait_seconds,
@@ -1131,19 +1135,21 @@ pub async fn load_with_items(order_id: i64) -> laravel::Result<Order> {
         .await
 }
 
-pub async fn allocate_ticket(
-    tx: &mut Transaction<'_>,
-    setting: &Setting,
-) -> laravel::Result<(Date, i32)> {
+async fn lock_order_row(tx: &mut Transaction<'_>, order_id: i64) -> laravel::Result<()> {
+    db::query!(tx, "SELECT id FROM orders WHERE id = {order_id} FOR UPDATE")
+        .statement()
+        .await?;
+
+    Ok(())
+}
+
+pub async fn allocate_ticket(tx: &mut Transaction<'_>, setting: &Setting) -> laravel::Result<(Date, i32)> {
     let ticket_date = laravel::now().in_tz(STORE_TIMEZONE)?.date();
 
     // Serialize daily ticket assignment per transaction so concurrent orders never collide.
-    db::query!(
-        tx,
-        "SELECT pg_advisory_xact_lock(hashtext('kerso_tandhok_tickets'))"
-    )
-    .statement()
-    .await?;
+    db::query!(tx, "SELECT pg_advisory_xact_lock(hashtext('kerso_tandhok_tickets'))")
+        .statement()
+        .await?;
 
     let next_number: i32 = if setting.daily_ticket_reset {
         db::query!(
@@ -1154,13 +1160,10 @@ pub async fn allocate_ticket(
         .await?
         .unwrap_or(1)
     } else {
-        db::query!(
-            tx,
-            "SELECT (COALESCE(MAX(ticket_number), 0) + 1)::int FROM orders"
-        )
-        .select_one_as()
-        .await?
-        .unwrap_or(1)
+        db::query!(tx, "SELECT (COALESCE(MAX(ticket_number), 0) + 1)::int FROM orders")
+            .select_one_as()
+            .await?
+            .unwrap_or(1)
     };
 
     Ok((ticket_date, next_number))
@@ -1177,8 +1180,7 @@ pub async fn waiting_count(order: &Order, setting: &Setting) -> laravel::Result<
 
     let mut query = Order::query().filter(
         Order::queue_kind.eq(QueueKind::Now)
-            & (Order::status.eq(OrderStatus::PesananDibuat)
-                | Order::status.eq(OrderStatus::Memasak))
+            & (Order::status.eq(OrderStatus::PesananDibuat) | Order::status.eq(OrderStatus::Memasak))
             & Order::ticket_number.lt(ticket_number),
     );
 
@@ -1285,12 +1287,14 @@ async fn handle_addon_payment_webhook(
     }
 
     let now = laravel::now().timestamp();
+    let setting = Setting::current().await?;
     let provider = params.provider;
     let payment_reference = params.payment_reference;
     let paid_amount = params.paid_amount;
     let event_id = params.event_id;
 
-    let (updated_order, outcome, addon_meta) = db::transaction(async |_tx| {
+    let (updated_order, outcome, addon_meta) = db::transaction(async |tx| {
+        lock_order_row(tx, addon.order_id).await?;
         let mut addon = OrderAddon::query().find_or_fail(addon.id).await?;
         let mut order = Order::query().find_or_fail(addon.order_id).await?;
 
@@ -1298,7 +1302,17 @@ async fn handle_addon_payment_webhook(
             return Ok((order, WebhookOutcome::AlreadyPaid, None));
         }
 
-        if addon.status == AddonStatus::PendingPayment && order.status == OrderStatus::PesananDibuat
+        if paid_amount != Some(addon.total_amount) {
+            invalid!(
+                paid_amount => "Nominal pembayaran tambahan tidak sesuai dengan total tagihan."
+            );
+        }
+
+        let within_addon_limit = setting.max_add_on_count.is_none_or(|limit| order.addon_count < limit);
+
+        if addon.status == AddonStatus::PendingPayment
+            && order.status == OrderStatus::PesananDibuat
+            && within_addon_limit
         {
             let next_batch = order.addon_count + 1;
             let added_amount = addon.total_amount;
@@ -1341,9 +1355,7 @@ async fn handle_addon_payment_webhook(
             update!(addon {
                 status: AddonStatus::Paid,
                 payment_provider: provider.clone(),
-                payment_reference: payment_reference
-                    .clone()
-                    .or_else(|| addon.payment_reference.clone()),
+                payment_reference: payment_reference.clone().or_else(|| addon.payment_reference.clone()),
                 paid_at: now,
                 addon_batch: next_batch,
             })
@@ -1382,9 +1394,7 @@ async fn handle_addon_payment_webhook(
         update!(addon {
             status: AddonStatus::NeedsAdminReview,
             payment_provider: provider.clone(),
-            payment_reference: payment_reference
-                .clone()
-                .or_else(|| addon.payment_reference.clone()),
+            payment_reference: payment_reference.clone().or_else(|| addon.payment_reference.clone()),
             paid_at: now,
         })
         .await?;
@@ -1458,10 +1468,7 @@ async fn find_webhook_order(
     payment_reference: Option<&str>,
 ) -> laravel::Result<Order> {
     if let Some(token) = order_public_token
-        && let Some(order) = Order::query()
-            .filter(Order::public_token.eq(token))
-            .first()
-            .await?
+        && let Some(order) = Order::query().filter(Order::public_token.eq(token)).first().await?
     {
         return Ok(order);
     }
@@ -1506,10 +1513,7 @@ async fn prepare_items(items: &[OrderItemInput]) -> laravel::Result<(Vec<Prepare
                     .first()
                     .await?
                 else {
-                    errors.add(
-                        format!("items.{index}.menu_variant_id"),
-                        "Varian menu tidak ditemukan.",
-                    );
+                    errors.add(format!("items.{index}.menu_variant_id"), "Varian menu tidak ditemukan.");
                     continue;
                 };
 
@@ -1522,10 +1526,7 @@ async fn prepare_items(items: &[OrderItemInput]) -> laravel::Result<(Vec<Prepare
                 }
 
                 if !variant.is_available {
-                    errors.add(
-                        format!("items.{index}.menu_variant_id"),
-                        "Stok varian sedang habis.",
-                    );
+                    errors.add(format!("items.{index}.menu_variant_id"), "Stok varian sedang habis.");
                     continue;
                 }
 

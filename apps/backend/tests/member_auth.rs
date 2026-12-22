@@ -8,9 +8,7 @@ use laravel::testing::prelude::*;
 use serde_json::Value;
 
 #[laravel::test]
-async fn member_whatsapp_otp_login_orders_history_and_logout_work_end_to_end(
-    app: Application,
-) -> laravel::Result<()> {
+async fn member_whatsapp_otp_login_orders_history_and_logout_work_end_to_end(app: Application) -> laravel::Result<()> {
     // Guest cannot access /api/me or /api/me/orders.
     app.get("/api/me").await.assert_unauthorized();
     app.get("/api/me/orders").await.assert_unauthorized();
@@ -124,10 +122,7 @@ async fn member_whatsapp_otp_login_orders_history_and_logout_work_end_to_end(
         }))
         .await;
     member_order.assert_created();
-    let member_token = member_order.json()["data"]["public_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let member_token = member_order.json()["data"]["public_token"].as_str().unwrap().to_owned();
 
     // Cash on pickup order has instruction: null.
     assert_eq!(member_order.json()["data"]["payment"]["instruction"], Value::Null);
@@ -144,10 +139,7 @@ async fn member_whatsapp_otp_login_orders_history_and_logout_work_end_to_end(
         });
 
     // Member logout clears session.
-    let logout = app
-        .post("/api/auth/logout")
-        .with_cookies_from(&verified)
-        .await;
+    let logout = app.post("/api/auth/logout").with_cookies_from(&verified).await;
     logout.assert_no_content();
 
     app.get("/api/me")
@@ -159,9 +151,7 @@ async fn member_whatsapp_otp_login_orders_history_and_logout_work_end_to_end(
 }
 
 #[laravel::test]
-async fn member_google_oauth_handles_success_cancel_and_unverified_email(
-    app: Application,
-) -> laravel::Result<()> {
+async fn member_google_oauth_handles_success_cancel_and_unverified_email(app: Application) -> laravel::Result<()> {
     let social = social::fake().with(
         Provider::GOOGLE,
         social::User::fake("google-member-1")
@@ -216,9 +206,7 @@ async fn member_google_oauth_handles_success_cancel_and_unverified_email(
 }
 
 #[laravel::test]
-async fn ready_payment_instructions_serialize_for_order_and_pending_addon(
-    app: Application,
-) -> laravel::Result<()> {
+async fn ready_payment_instructions_serialize_for_order_and_pending_addon(app: Application) -> laravel::Result<()> {
     let soto = create!(Menu {
         name: "Soto",
         slug: "soto",
@@ -238,10 +226,7 @@ async fn ready_payment_instructions_serialize_for_order_and_pending_addon(
         }))
         .await;
     created.assert_created();
-    let token = created.json()["data"]["public_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let token = created.json()["data"]["public_token"].as_str().unwrap().to_owned();
 
     // Without gateway configured, unpaid online order returns gateway_unavailable.
     created.assert_json_matches(|json| {
@@ -308,10 +293,7 @@ async fn ready_payment_instructions_serialize_for_order_and_pending_addon(
         .await;
     addon_res.assert_ok().assert_json_matches(|json| {
         json.equals("data.payment.instruction", Value::Null)
-            .equals(
-                "data.pending_addon.payment_instruction.status",
-                "gateway_unavailable",
-            )
+            .equals("data.pending_addon.payment_instruction.status", "gateway_unavailable")
             .etc()
     });
 
@@ -354,4 +336,31 @@ async fn ready_payment_instructions_serialize_for_order_and_pending_addon(
         });
 
     Ok(())
+}
+
+#[test]
+fn otp_signing_key_fails_closed_in_production_without_app_key() {
+    let prod_missing = app::config::services::AppSecretConfig {
+        app_env: "production".to_owned(),
+        app_key: None,
+    };
+    assert!(prod_missing.otp_signing_key().is_err());
+
+    let prod_blank = app::config::services::AppSecretConfig {
+        app_env: "production".to_owned(),
+        app_key: Some("   ".to_owned()),
+    };
+    assert!(prod_blank.otp_signing_key().is_err());
+
+    let prod_set = app::config::services::AppSecretConfig {
+        app_env: "production".to_owned(),
+        app_key: Some("base64:real-production-secret".to_owned()),
+    };
+    assert_eq!(prod_set.otp_signing_key().unwrap(), "base64:real-production-secret");
+
+    let local_fallback = app::config::services::AppSecretConfig {
+        app_env: "local".to_owned(),
+        app_key: None,
+    };
+    assert!(local_fallback.otp_signing_key().is_ok());
 }

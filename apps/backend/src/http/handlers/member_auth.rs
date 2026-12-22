@@ -85,7 +85,8 @@ pub async fn request_whatsapp_otp(
     secret: Section<AppSecretConfig>,
     Valid(form): Valid<RequestWhatsAppOtp>,
 ) -> laravel::Result<Json<OtpRequestResponse>> {
-    let result = member_auth::request_whatsapp_otp(&form.whatsapp, &secret.app_key).await?;
+    let signing_key = secret.otp_signing_key()?;
+    let result = member_auth::request_whatsapp_otp(&form.whatsapp, signing_key).await?;
 
     Ok(Json(OtpRequestResponse { data: result }))
 }
@@ -95,13 +96,8 @@ pub async fn verify_whatsapp_otp(
     secret: Section<AppSecretConfig>,
     Valid(form): Valid<VerifyWhatsAppOtp>,
 ) -> laravel::Result<Json<MemberResponse>> {
-    let user = member_auth::verify_whatsapp_otp(
-        &form.whatsapp,
-        &form.code,
-        form.name.as_deref(),
-        &secret.app_key,
-    )
-    .await?;
+    let signing_key = secret.otp_signing_key()?;
+    let user = member_auth::verify_whatsapp_otp(&form.whatsapp, &form.code, form.name.as_deref(), signing_key).await?;
 
     auth.login(&user).remember(form.remember).await?;
 
@@ -122,9 +118,7 @@ pub async fn destroy(auth: Auth<User>) -> laravel::Result<NoContent> {
     Ok(NoContent)
 }
 
-pub async fn orders_index(
-    Authenticated(user): Authenticated<User>,
-) -> laravel::Result<Json<MemberOrdersResponse>> {
+pub async fn orders_index(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<MemberOrdersResponse>> {
     let setting = Setting::current().await?;
 
     let member_orders = Order::query()

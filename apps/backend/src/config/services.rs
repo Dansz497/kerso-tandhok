@@ -16,9 +16,7 @@ pub struct PaymentGateway {
 
 impl PaymentGateway {
     pub fn is_configured(&self) -> bool {
-        self.provider
-            .as_deref()
-            .is_some_and(|value| !value.trim().is_empty())
+        self.provider.as_deref().is_some_and(|value| !value.trim().is_empty())
     }
 }
 
@@ -72,18 +70,23 @@ impl ReverbClientConfig {
 
 #[derive(Debug, Clone, Section)]
 pub struct ProxyConfig {
+    #[env("APP_ENV", default = "local")]
+    pub app_env: String,
     #[env("TRUSTED_PROXIES")]
     pub trusted_proxies: Option<String>,
 }
 
 impl ProxyConfig {
     pub fn parsed_proxies(&self) -> Vec<String> {
+        let allow_wildcard = matches!(self.app_env.as_str(), "local" | "testing");
+
         self.trusted_proxies
             .as_deref()
             .map(|raw| {
                 raw.split(',')
                     .map(str::trim)
                     .filter(|value| !value.is_empty())
+                    .filter(|value| allow_wildcard || *value != "*")
                     .map(str::to_owned)
                     .collect()
             })
@@ -111,8 +114,26 @@ impl SocialAuthConfig {
     }
 }
 
+const LOCAL_DEV_OTP_FALLBACK_KEY: &str = "kerso-tandhok-local-otp-key";
+
 #[derive(Debug, Clone, Section)]
 pub struct AppSecretConfig {
-    #[env("APP_KEY", default = "kerso-tandhok-local-otp-key")]
-    pub app_key: String,
+    #[env("APP_ENV", default = "local")]
+    pub app_env: String,
+    #[env("APP_KEY")]
+    pub app_key: Option<String>,
+}
+
+impl AppSecretConfig {
+    pub fn otp_signing_key(&self) -> laravel::Result<&str> {
+        if let Some(key) = self.app_key.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+            return Ok(key);
+        }
+
+        if matches!(self.app_env.as_str(), "local" | "testing") {
+            return Ok(LOCAL_DEV_OTP_FALLBACK_KEY);
+        }
+
+        Err(laravel::abort(500))
+    }
 }
