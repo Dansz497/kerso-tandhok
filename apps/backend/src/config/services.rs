@@ -12,11 +12,64 @@ pub struct PaymentGateway {
     pub provider: Option<String>,
     #[env("PAYMENT_WEBHOOK_SECRET")]
     pub webhook_secret: Option<String>,
+    #[env("MIDTRANS_SERVER_KEY")]
+    pub midtrans_server_key: Option<String>,
+    #[env("MIDTRANS_SIGNATURE_KEY")]
+    pub midtrans_signature_key: Option<String>,
+    #[env("MIDTRANS_IS_PRODUCTION", default = false)]
+    pub midtrans_is_production: bool,
 }
 
 impl PaymentGateway {
+    pub fn normalized_provider(&self) -> Option<String> {
+        self.provider
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_ascii_lowercase)
+    }
+
+    pub fn midtrans_server_key(&self) -> Option<&str> {
+        self.midtrans_server_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    }
+
+    pub fn midtrans_webhook_signing_key(&self) -> Option<&str> {
+        self.midtrans_signature_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .or_else(|| self.midtrans_server_key())
+    }
+
+    pub fn is_midtrans_configured(&self) -> bool {
+        self.normalized_provider().as_deref() == Some("midtrans") && self.midtrans_server_key().is_some()
+    }
+
     pub fn is_configured(&self) -> bool {
-        self.provider.as_deref().is_some_and(|value| !value.trim().is_empty())
+        match self.normalized_provider().as_deref() {
+            Some("midtrans") => self.midtrans_server_key().is_some(),
+            Some(_) => true,
+            None => false,
+        }
+    }
+
+    pub fn midtrans_snap_base_url(&self) -> &'static str {
+        if self.midtrans_is_production {
+            "https://app.midtrans.com"
+        } else {
+            "https://app.sandbox.midtrans.com"
+        }
+    }
+
+    pub fn midtrans_core_base_url(&self) -> &'static str {
+        if self.midtrans_is_production {
+            "https://api.midtrans.com"
+        } else {
+            "https://api.sandbox.midtrans.com"
+        }
     }
 }
 
