@@ -7,8 +7,48 @@ use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
 
+fn app_with_whatsapp_otp() -> Application {
+    app::testing::configure()
+        .with_envs([("WHATSAPP_OTP_ENABLED", "true")])
+        .create()
+}
+
 #[laravel::test]
+async fn member_whatsapp_otp_endpoints_return_not_found_when_disabled(app: Application) -> laravel::Result<()> {
+    app.get("/api/store")
+        .await
+        .assert_ok()
+        .assert_json_matches(|json| json.equals("data.auth.whatsapp_otp", false).etc());
+
+    let events = event::fake().only::<WhatsAppOtpIssued>();
+
+    app.post("/api/auth/whatsapp/otp")
+        .json(json!({ "whatsapp": "0812-3456-7890" }))
+        .await
+        .assert_not_found();
+
+    app.post("/api/auth/whatsapp/otp")
+        .json(json!({}))
+        .await
+        .assert_not_found();
+
+    app.post("/api/auth/whatsapp/verify")
+        .json(json!({ "whatsapp": "081234567890", "code": "123456" }))
+        .await
+        .assert_not_found();
+
+    assert!(events.dispatched::<WhatsAppOtpIssued>().is_empty());
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_whatsapp_otp)]
 async fn member_whatsapp_otp_login_orders_history_and_logout_work_end_to_end(app: Application) -> laravel::Result<()> {
+    app.get("/api/store")
+        .await
+        .assert_ok()
+        .assert_json_matches(|json| json.equals("data.auth.whatsapp_otp", true).etc());
+
     // Guest cannot access /api/me or /api/me/orders.
     app.get("/api/me").await.assert_unauthorized();
     app.get("/api/me/orders").await.assert_unauthorized();

@@ -3,12 +3,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import styles from './dialog.module.css';
 
-export function Dialog({ title, onClose, children, slide = false, exiting = false }: {
+export function Dialog({ title, onClose, children, slide = false, exiting = false, dismissDisabled = false }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
   slide?: boolean;
   exiting?: boolean;
+  dismissDisabled?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -42,7 +43,7 @@ export function Dialog({ title, onClose, children, slide = false, exiting = fals
   }, [closing, onClose]);
 
   function close() {
-    if (closing) return;
+    if (closing || dismissDisabled) return;
     if (slide) {
       setDismissed(true);
       return;
@@ -57,7 +58,7 @@ export function Dialog({ title, onClose, children, slide = false, exiting = fals
       onCancel={event => { event.preventDefault(); close(); }}>
       <div className={`split ${styles.header}`}>
         <h2 id={id}>{title}</h2>
-        <button type="button" className="btn outline" onClick={close}>Tutup</button>
+        <button type="button" className="btn outline" onClick={close} disabled={dismissDisabled}>Tutup</button>
       </div>
       {children}
     </dialog>

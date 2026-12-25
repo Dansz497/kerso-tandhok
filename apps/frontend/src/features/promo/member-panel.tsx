@@ -51,9 +51,11 @@ export function MemberPanel({ otpAvailable, googleUrl, oauthMessage }: {
   </>;
 
   return <section className="panel stack" aria-labelledby="member-login-heading">
-    <h2 id="member-login-heading">Pilih Cara Masuk</h2>
+    <h2 id="member-login-heading">{otpAvailable ? 'Pilih Cara Masuk' : 'Masuk Akun Member'}</h2>
     {(error || oauthMessage) && <p role="alert" className="notice" data-tone="error">{error || oauthMessage}</p>}
-    {otpAvailable ? <OtpLogin onLogin={profile => { setError(''); setMember(profile); }} /> : <p className="notice">Login WhatsApp belum tersedia.</p>}
-    {googleUrl ? <a className="btn outline" href={googleUrl}>Masuk dengan Google</a> : <button className="btn outline" disabled>Google belum tersedia</button>}
+    {otpAvailable && <OtpLogin onLogin={profile => { setError(''); setMember(profile); }} />}
+    {googleUrl
+      ? <a className={`btn ${otpAvailable ? 'outline' : 'primary'}`} href={googleUrl}>Masuk dengan Google</a>
+      : <button className="btn outline" disabled>Masuk dengan Google belum tersedia</button>}
   </section>;
 }

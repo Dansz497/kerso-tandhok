@@ -1,6 +1,7 @@
 use laravel::auth::Auth;
 use laravel::prelude::*;
 
+use crate::actions::midtrans::VaBank;
 use crate::actions::orders::{self, OrderItemInput};
 use crate::http::handlers::orders::{OrderDetailResponse, OrderResource, StoreOrderItem};
 use crate::models::{ActorType, Order, PaymentMethod, Setting, User};
@@ -9,6 +10,7 @@ use crate::models::{ActorType, Order, PaymentMethod, Setting, User};
 #[validate(anyone)]
 pub struct StoreOrderAddon {
     pub payment_method: PaymentMethod,
+    pub va_bank: Option<VaBank>,
     #[validate(required, min_items(1), max_items(50))]
     pub items: Vec<StoreOrderItem>,
 }
@@ -27,6 +29,7 @@ pub async fn store(
     let order = orders::add_items(
         order,
         form.payment_method,
+        form.va_bank,
         form.items
             .into_iter()
             .map(|item| OrderItemInput {

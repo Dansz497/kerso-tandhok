@@ -3,7 +3,11 @@
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 
-export function QrisCode({ imageUrl, payload }: { imageUrl: string | null; payload: string | null }) {
+export function QrisCode({ imageUrl, payload, description }: {
+  imageUrl: string | null;
+  payload: string | null;
+  description?: string | null;
+}) {
   const [imageFailed, setImageFailed] = useState(false);
   const [generated, setGenerated] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -22,11 +26,11 @@ export function QrisCode({ imageUrl, payload }: { imageUrl: string | null; paylo
   if (!source) return <p>{failed || !payload || payload.length > 2048 ? 'QRIS belum bisa ditampilkan.' : 'Menyiapkan kode QRIS…'}</p>;
   return (
     <figure className="m-0 grid place-items-center gap-2">
-      <Image alt="Kode QRIS untuk tagihan ini" src={source} width={256} height={256} unoptimized onError={() => {
+      <Image className="h-auto" alt="Kode QRIS untuk tagihan ini" src={source} width={256} height={256} unoptimized onError={() => {
         if (image) setImageFailed(true);
         else { setGenerated(null); setFailed(true); }
       }} />
-      <figcaption className="muted text-center">Pindai kode dengan aplikasi pembayaran Anda.</figcaption>
+      <figcaption className="muted text-center">{description || 'Pindai kode dengan aplikasi pembayaran Anda.'}</figcaption>
     </figure>
   );
 }

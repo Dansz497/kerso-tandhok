@@ -164,6 +164,7 @@ async fn guest_delivery_online_checkout_creates_unpaid_order_with_countdown(
                         .equals("is_in_kitchen_queue", false)
                         .equals("can_add_items_same_ticket", true)
                         .equals("can_switch_fulfillment_method", true)
+                        .equals("can_cancel", true)
                         .equals("requires_admin_whatsapp_for_radius", false)
                 })
                 .has_count("items", 1)

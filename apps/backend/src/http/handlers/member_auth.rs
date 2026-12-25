@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::actions::member_auth::{self, OtpRequestResult};
 use crate::actions::orders;
-use crate::config::services::AppSecretConfig;
+use crate::config::services::{AppSecretConfig, SocialAuthConfig};
 use crate::http::handlers::orders::OrderResource;
 use crate::models::{Order, OrderAddon, OrderItem, Setting, User};
 
@@ -82,9 +82,15 @@ fn default_remember() -> bool {
 }
 
 pub async fn request_whatsapp_otp(
+    social: Section<SocialAuthConfig>,
     secret: Section<AppSecretConfig>,
-    Valid(form): Valid<RequestWhatsAppOtp>,
+    request: Request,
 ) -> laravel::Result<Json<OtpRequestResponse>> {
+    if !social.is_whatsapp_otp_enabled() {
+        return Err(laravel::abort(404));
+    }
+
+    let form: RequestWhatsAppOtp = request.validate().await?;
     let signing_key = secret.otp_signing_key()?;
     let result = member_auth::request_whatsapp_otp(&form.whatsapp, signing_key).await?;
 
@@ -93,9 +99,15 @@ pub async fn request_whatsapp_otp(
 
 pub async fn verify_whatsapp_otp(
     auth: Auth<User>,
+    social: Section<SocialAuthConfig>,
     secret: Section<AppSecretConfig>,
-    Valid(form): Valid<VerifyWhatsAppOtp>,
+    request: Request,
 ) -> laravel::Result<Json<MemberResponse>> {
+    if !social.is_whatsapp_otp_enabled() {
+        return Err(laravel::abort(404));
+    }
+
+    let form: VerifyWhatsAppOtp = request.validate().await?;
     let signing_key = secret.otp_signing_key()?;
     let user = member_auth::verify_whatsapp_otp(&form.whatsapp, &form.code, form.name.as_deref(), signing_key).await?;
 

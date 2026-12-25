@@ -1,6 +1,7 @@
 import type { PaymentInstruction } from '@/features/payments/types';
 
 export type PaymentMethod = 'qris' | 'ewallet' | 'va' | 'cash_on_pickup';
+export type VaBank = 'bca' | 'bni' | 'bri' | 'permata';
 export type Fulfillment = 'pickup' | 'delivery';
 export type OrderStatus = 'menunggu_pembayaran' | 'pesanan_dibuat' | 'memasak' |
   'proses_pengantaran' | 'selesai' | 'dibatalkan' | 'kedaluwarsa';
@@ -55,6 +56,7 @@ export interface Order {
     instruction: PaymentInstruction | null;
   };
   actions: {
+    can_cancel: boolean;
     can_add_items_same_ticket: boolean;
     can_switch_fulfillment_method: boolean;
     is_in_kitchen_queue: boolean;
@@ -79,9 +81,13 @@ export type FulfillmentInput =
   | { fulfillment_method: 'pickup'; scheduled_pickup_at: string | null }
   | { fulfillment_method: 'delivery'; delivery_address: string; delivery_lat: number; delivery_lng: number };
 
-export type OrderInput = FulfillmentInput & {
+export interface AddItemsInput {
+  payment_method: PaymentMethod;
+  va_bank?: VaBank;
+  items: ItemInput[];
+}
+
+export type OrderInput = FulfillmentInput & AddItemsInput & {
   customer_name: string;
   customer_whatsapp: string;
-  payment_method: PaymentMethod;
-  items: ItemInput[];
 };

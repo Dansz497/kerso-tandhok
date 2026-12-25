@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 
 const messages = {
   ready: '',
-  opening: 'Membuka Midtrans di tab baru…',
-  waiting: 'Lanjutkan pembayaran di tab Midtrans. Tiket ini memeriksa status secara otomatis.',
-  unconfirmed: 'Pembayaran belum terkonfirmasi. Jika sudah bayar, simpan tautan tiket untuk cek lagi. Buka ulang hanya jika tab Midtrans belum terbuka.',
+  opening: 'Membuka halaman pembayaran…',
+  waiting: 'Lanjutkan pembayaran di tab baru. Tiket ini memeriksa status secara otomatis.',
+  unconfirmed: 'Pembayaran belum terkonfirmasi. Jika sudah bayar, simpan tautan tiket untuk cek lagi. Buka ulang hanya jika halaman pembayaran belum terbuka.',
 };
 
 export function MidtransCheckout({ url, expires, helpUrl }: { url: string; expires: number; helpUrl: string | null }) {
@@ -41,7 +41,7 @@ export function MidtransCheckout({ url, expires, helpUrl }: { url: string; expir
       <a className={phase === 'unconfirmed' ? 'btn outline' : 'btn primary'} href={url} target="_blank" rel="noopener noreferrer"
         aria-disabled={opening || undefined} onClick={open}
         onAuxClick={event => { if (event.button === 1) open(event); }}>
-        {phase === 'unconfirmed' ? 'Buka Ulang Midtrans' : 'Bayar lewat Midtrans'}
+        {phase === 'unconfirmed' ? 'Buka Ulang Pembayaran' : 'Bayar'}
       </a>
     </div>
     <p role="status" className={phase === 'ready' ? 'sr-only' : 'notice'}>{messages[phase]}</p>

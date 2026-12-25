@@ -1041,12 +1041,14 @@ async fn concurrent_addons_are_serialized_and_webhook_rechecks_addon_limit(app: 
         app::actions::orders::add_items(
             order.clone(),
             app::models::PaymentMethod::Qris,
+            None,
             vec![item.clone()],
             app::models::ActorType::Guest,
         ),
         app::actions::orders::add_items(
             order.clone(),
             app::models::PaymentMethod::Qris,
+            None,
             vec![item],
             app::models::ActorType::Guest,
         ),

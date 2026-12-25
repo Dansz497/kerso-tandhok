@@ -35,7 +35,7 @@ async fn public_store_reports_open_and_closed_states(app: Application) -> larave
                             .equals("daily_ticket_reset", true)
                     })
                     .scope("auth", |auth| {
-                        auth.equals("whatsapp_otp", true)
+                        auth.equals("whatsapp_otp", false)
                             .equals("google_configured", false)
                             .equals("google_redirect_path", "/auth/google/redirect")
                     })

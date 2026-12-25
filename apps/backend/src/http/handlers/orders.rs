@@ -5,10 +5,11 @@ use laravel::str::Uuid;
 use laravel::time::{Timestamp, civil::Date};
 use serde::Serialize;
 
+use crate::actions::midtrans::VaBank;
 use crate::actions::orders::{self, CreateOrderParams, OrderItemInput};
 use crate::models::{
-    AddonStatus, FulfillmentMethod, Order, OrderAddon, OrderItem, OrderStatus, PaymentInstruction,
-    PaymentMethod, PaymentStatus, PendingAddonItem, QueueKind, Setting, User,
+    AddonStatus, FulfillmentMethod, Order, OrderAddon, OrderItem, OrderStatus, PaymentInstruction, PaymentMethod,
+    PaymentStatus, PendingAddonItem, QueueKind, Setting, User,
 };
 
 #[derive(Serialize)]
@@ -83,6 +84,7 @@ pub struct OrderAlertsResource {
 pub struct OrderActionsResource {
     pub can_add_items_same_ticket: bool,
     pub can_switch_fulfillment_method: bool,
+    pub can_cancel: bool,
     pub is_in_kitchen_queue: bool,
     pub requires_admin_whatsapp_for_radius: bool,
 }
@@ -173,9 +175,10 @@ impl OrderResource {
             .addons
             .iter()
             .any(|addon| addon.status == AddonStatus::PendingPayment);
-        let can_add_items_same_ticket = !has_pending_addon
-            && order.can_add_items_on_same_ticket(order.payment_method, setting.max_add_on_count);
+        let can_add_items_same_ticket =
+            !has_pending_addon && order.can_add_items_on_same_ticket(order.payment_method, setting.max_add_on_count);
         let can_switch_fulfillment_method = order.can_switch_fulfillment_method();
+        let can_cancel = order.can_cancel();
         let is_in_kitchen_queue = order.is_in_kitchen_queue();
         let requires_admin_whatsapp_for_radius =
             order.is_out_of_radius && order.status == OrderStatus::MenungguPembayaran;
@@ -252,6 +255,7 @@ impl OrderResource {
             actions: OrderActionsResource {
                 can_add_items_same_ticket,
                 can_switch_fulfillment_method,
+                can_cancel,
                 is_in_kitchen_queue,
                 requires_admin_whatsapp_for_radius,
             },
@@ -286,6 +290,7 @@ pub struct StoreOrder {
     pub customer_whatsapp: String,
     pub fulfillment_method: FulfillmentMethod,
     pub payment_method: PaymentMethod,
+    pub va_bank: Option<VaBank>,
     pub scheduled_pickup_at: Option<Timestamp>,
     #[validate(max_length(500))]
     pub delivery_address: Option<String>,
@@ -299,10 +304,7 @@ pub struct StoreOrder {
     pub items: Vec<StoreOrderItem>,
 }
 
-pub async fn store(
-    auth: Auth<User>,
-    Valid(form): Valid<StoreOrder>,
-) -> laravel::Result<Created<OrderDetailResponse>> {
+pub async fn store(auth: Auth<User>, Valid(form): Valid<StoreOrder>) -> laravel::Result<Created<OrderDetailResponse>> {
     let user_id = auth.user().await?.map(|user| user.id);
 
     let order = orders::create(CreateOrderParams {
@@ -311,6 +313,7 @@ pub async fn store(
         customer_whatsapp: form.customer_whatsapp,
         fulfillment_method: form.fulfillment_method,
         payment_method: form.payment_method,
+        va_bank: form.va_bank,
         scheduled_pickup_at: form.scheduled_pickup_at,
         delivery_address: form.delivery_address,
         delivery_lat: form.delivery_lat,

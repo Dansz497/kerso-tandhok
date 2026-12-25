@@ -117,8 +117,12 @@ async fn handle_midtrans_notification(
     }
 
     let paid_amount = midtrans::parse_gross_amount_idr(&notification.gross_amount);
-    let action =
-        midtrans::map_notification_status(&notification.transaction_status, notification.fraud_status.as_deref());
+    let action = midtrans::map_notification_status(
+        &notification.status_code,
+        &notification.transaction_status,
+        notification.fraud_status.as_deref(),
+    )
+    .or_abort(401)?;
 
     let setting = Setting::current().await?;
 

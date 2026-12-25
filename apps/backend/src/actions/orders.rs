@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::delivery;
-use crate::actions::midtrans::{self, SnapChargeParams};
+use crate::actions::midtrans::{self, ChargeParams, VaBank};
 use crate::config::services::{FrontendConfig, PaymentGateway};
 use crate::events::{
     OrderAddonAdded, OrderConfirmed, OrderLatePaymentFlagged, OrderMethodSwitched, OrderStatusChanged,
@@ -35,6 +35,7 @@ pub struct CreateOrderParams {
     pub customer_whatsapp: String,
     pub fulfillment_method: FulfillmentMethod,
     pub payment_method: PaymentMethod,
+    pub va_bank: Option<VaBank>,
     pub scheduled_pickup_at: Option<Timestamp>,
     pub delivery_address: Option<String>,
     pub delivery_lat: Option<f64>,
@@ -282,11 +283,12 @@ pub async fn create(params: CreateOrderParams) -> laravel::Result<Order> {
         .start()
         .await?;
 
-        attach_order_snap_instruction(
+        attach_order_payment_instruction(
             order.id,
             "ORD",
             order.total_amount,
             order.payment_method,
+            params.va_bank,
             setting.payment_countdown_seconds,
             None,
         )
@@ -296,8 +298,55 @@ pub async fn create(params: CreateOrderParams) -> laravel::Result<Order> {
     load_with_items(order.id).await
 }
 
+pub async fn cancel(order: Order, actor_type: ActorType) -> laravel::Result<Order> {
+    let midtrans_reference = db::transaction(async |tx| {
+        lock_order_row(tx, order.id).await?;
+        let mut order = Order::query().find_or_fail(order.id).await?;
+
+        if order.status != OrderStatus::MenungguPembayaran {
+            invalid!(
+                status => "Pesanan yang sudah dibayar atau diproses tidak dapat dibatalkan mandiri. Hubungi admin via WhatsApp."
+            );
+        }
+
+        let midtrans_reference = (order.payment_provider.as_deref() == Some("midtrans"))
+            .then(|| order.payment_reference.clone())
+            .flatten();
+
+        update!(order {
+            status: OrderStatus::Dibatalkan,
+            payment_status: PaymentStatus::Expired,
+            payment_expires_at: None::<Timestamp>,
+            payment_instruction: None::<db::Json<PaymentInstruction>>,
+            pending_delivery_switch_expires_at: None::<Timestamp>,
+        })
+        .await?;
+
+        create!(OrderEvent {
+            order: &order,
+            event_type: "order_cancelled",
+            from_status: "menunggu_pembayaran",
+            to_status: "dibatalkan",
+            actor_type,
+            payload: json!({ "reason": "customer_cancelled" }),
+        })
+        .await?;
+
+        Ok(midtrans_reference)
+    })
+    .await?;
+
+    if let Some(reference) = midtrans_reference {
+        let gateway = payment_gateway_config();
+        midtrans::expire_transaction(&gateway, &reference).await;
+    }
+
+    load_with_items(order.id).await
+}
+
 pub async fn expire_if_unpaid(order_id: i64) -> laravel::Result<bool> {
-    let (expired, midtrans_reference) = db::transaction(async |_tx| {
+    let (expired, midtrans_reference) = db::transaction(async |tx| {
+        lock_order_row(tx, order_id).await?;
         let Some(mut order) = Order::query().filter(Order::id.eq(order_id)).first().await? else {
             return Ok((false, None));
         };
@@ -343,7 +392,11 @@ pub async fn expire_if_unpaid(order_id: i64) -> laravel::Result<bool> {
 }
 
 pub async fn expire_addon_if_unpaid(addon_id: i64) -> laravel::Result<bool> {
-    let (expired, midtrans_reference) = db::transaction(async |_tx| {
+    let (expired, midtrans_reference) = db::transaction(async |tx| {
+        let Some(addon_ref) = OrderAddon::query().filter(OrderAddon::id.eq(addon_id)).first().await? else {
+            return Ok((false, None));
+        };
+        lock_order_row(tx, addon_ref.order_id).await?;
         let Some(mut addon) = OrderAddon::query().filter(OrderAddon::id.eq(addon_id)).first().await? else {
             return Ok((false, None));
         };
@@ -386,7 +439,8 @@ pub async fn expire_addon_if_unpaid(addon_id: i64) -> laravel::Result<bool> {
 }
 
 pub async fn revert_pending_delivery_switch(order_id: i64) -> laravel::Result<bool> {
-    let (reverted, switch_reference) = db::transaction(async |_tx| {
+    let (reverted, switch_reference) = db::transaction(async |tx| {
+        lock_order_row(tx, order_id).await?;
         let Some(mut order) = Order::query().filter(Order::id.eq(order_id)).first().await? else {
             return Ok((false, None));
         };
@@ -528,7 +582,15 @@ pub async fn handle_payment_webhook(params: PaymentWebhookParams) -> laravel::Re
         }
 
         if order.payment_status == PaymentStatus::Paid {
-            return Ok((order, WebhookOutcome::AlreadyPaid));
+            let is_late_reverted_switch = payment_reference
+                .as_deref()
+                .is_some_and(|reference| reference.starts_with("KT-SW-"))
+                && order.fulfillment_method == FulfillmentMethod::Pickup
+                && order.pending_delivery_switch_expires_at.is_none();
+
+            if !is_late_reverted_switch {
+                return Ok((order, WebhookOutcome::AlreadyPaid));
+            }
         }
 
         if order.status == OrderStatus::MenungguPembayaran {
@@ -644,6 +706,7 @@ pub async fn handle_payment_webhook(params: PaymentWebhookParams) -> laravel::Re
 pub async fn add_items(
     order: Order,
     payment_method: PaymentMethod,
+    va_bank: Option<VaBank>,
     items: Vec<OrderItemInput>,
     actor_type: ActorType,
 ) -> laravel::Result<Order> {
@@ -682,89 +745,97 @@ pub async fn add_items(
     if order.status == OrderStatus::MenungguPembayaran {
         let added_items_count = prepared_items.len();
 
-        let (old_midtrans_ref, next_total, order_payment_method, payment_expires_at) = db::transaction(async |tx| {
-            lock_order_row(tx, order.id).await?;
-            let mut order = Order::query().find_or_fail(order.id).await?;
-            if order.status != OrderStatus::MenungguPembayaran {
-                invalid!(status => "Status pesanan telah berubah. Muat ulang halaman tiket.");
-            }
-            let Some(next_subtotal) = order.subtotal.checked_add(added_subtotal) else {
-                invalid!(items => "Subtotal pesanan melebihi batas.");
-            };
-            let Some(next_total) = next_subtotal
-                .checked_sub(order.discount_amount)
-                .and_then(|v| v.checked_add(order.delivery_fee))
-            else {
-                invalid!(items => "Total pesanan melebihi batas.");
-            };
+        let (old_midtrans_ref, previous_va_bank, next_total, order_payment_method, payment_expires_at) =
+            db::transaction(async |tx| {
+                lock_order_row(tx, order.id).await?;
+                let mut order = Order::query().find_or_fail(order.id).await?;
+                if order.status != OrderStatus::MenungguPembayaran {
+                    invalid!(status => "Status pesanan telah berubah. Muat ulang halaman tiket.");
+                }
+                let Some(next_subtotal) = order.subtotal.checked_add(added_subtotal) else {
+                    invalid!(items => "Subtotal pesanan melebihi batas.");
+                };
+                let Some(next_total) = next_subtotal
+                    .checked_sub(order.discount_amount)
+                    .and_then(|v| v.checked_add(order.delivery_fee))
+                else {
+                    invalid!(items => "Total pesanan melebihi batas.");
+                };
 
-            let old_midtrans_ref = (order.payment_provider.as_deref() == Some("midtrans"))
-                .then(|| order.payment_reference.clone())
-                .flatten();
+                let old_midtrans_ref = (order.payment_provider.as_deref() == Some("midtrans"))
+                    .then(|| order.payment_reference.clone())
+                    .flatten();
+                let previous_va_bank = order
+                    .payment_instruction
+                    .as_ref()
+                    .and_then(|instruction| instruction.0.va_bank.as_deref())
+                    .and_then(VaBank::from_label);
 
-            for item in prepared_items {
-                create!(OrderItem {
+                for item in prepared_items {
+                    create!(OrderItem {
+                        order: &order,
+                        menu_id: item.menu_id,
+                        menu_variant_id: item.menu_variant_id,
+                        menu_name: item.menu_name,
+                        variant_name: item.variant_name,
+                        unit_price: item.unit_price,
+                        quantity: item.quantity,
+                        line_total: item.line_total,
+                        notes: item.notes,
+                        addon_batch: 0,
+                    })
+                    .await?;
+                }
+
+                if old_midtrans_ref.is_some() {
+                    update!(order {
+                        subtotal: next_subtotal,
+                        total_amount: next_total,
+                        payment_reference: None::<String>,
+                        payment_instruction: None::<db::Json<PaymentInstruction>>,
+                    })
+                    .await?;
+                } else {
+                    update!(order {
+                        subtotal: next_subtotal,
+                        total_amount: next_total,
+                    })
+                    .await?;
+                }
+
+                create!(OrderEvent {
                     order: &order,
-                    menu_id: item.menu_id,
-                    menu_variant_id: item.menu_variant_id,
-                    menu_name: item.menu_name,
-                    variant_name: item.variant_name,
-                    unit_price: item.unit_price,
-                    quantity: item.quantity,
-                    line_total: item.line_total,
-                    notes: item.notes,
-                    addon_batch: 0,
+                    event_type: "addon_added",
+                    from_status: "menunggu_pembayaran",
+                    to_status: "menunggu_pembayaran",
+                    actor_type,
+                    payload: json!({
+                        "addon_batch": 0,
+                        "added_items_count": added_items_count,
+                        "added_amount": added_subtotal,
+                        "total_amount": next_total,
+                    }),
                 })
                 .await?;
-            }
 
-            if old_midtrans_ref.is_some() {
-                update!(order {
-                    subtotal: next_subtotal,
-                    total_amount: next_total,
-                    payment_reference: None::<String>,
-                    payment_instruction: None::<db::Json<PaymentInstruction>>,
-                })
-                .await?;
-            } else {
-                update!(order {
-                    subtotal: next_subtotal,
-                    total_amount: next_total,
-                })
-                .await?;
-            }
-
-            create!(OrderEvent {
-                order: &order,
-                event_type: "addon_added",
-                from_status: "menunggu_pembayaran",
-                to_status: "menunggu_pembayaran",
-                actor_type,
-                payload: json!({
-                    "addon_batch": 0,
-                    "added_items_count": added_items_count,
-                    "added_amount": added_subtotal,
-                    "total_amount": next_total,
-                }),
+                Ok((
+                    old_midtrans_ref,
+                    previous_va_bank,
+                    next_total,
+                    order.payment_method,
+                    order.payment_expires_at,
+                ))
             })
             .await?;
 
-            Ok((
-                old_midtrans_ref,
-                next_total,
-                order.payment_method,
-                order.payment_expires_at,
-            ))
-        })
-        .await?;
-
         if order_payment_method.is_online() && payment_expires_at.is_some() {
             let expiry_seconds = remaining_expiry_seconds(payment_expires_at, setting.payment_countdown_seconds);
-            attach_order_snap_instruction(
+            attach_order_payment_instruction(
                 order.id,
                 "ORD",
                 next_total,
                 order_payment_method,
+                va_bank.or(previous_va_bank),
                 expiry_seconds,
                 old_midtrans_ref,
             )
@@ -859,11 +930,12 @@ pub async fn add_items(
     .start()
     .await?;
 
-    attach_addon_snap_instruction(
+    attach_addon_payment_instruction(
         &order,
         addon.id,
         addon.total_amount,
         payment_method,
+        va_bank,
         setting.payment_countdown_seconds,
     )
     .await?;
@@ -910,8 +982,15 @@ pub async fn switch_fulfillment(
             let quote = delivery::quote(&setting, lat, lng)?;
 
             if quote.is_out_of_radius {
-                let old_midtrans_ref = db::transaction(async |_tx| {
+                let old_midtrans_ref = db::transaction(async |tx| {
+                    lock_order_row(tx, order.id).await?;
                     let mut order = Order::query().find_or_fail(order.id).await?;
+                    if !order.can_switch_fulfillment_method() {
+                        invalid!(status => "Ganti metode terkunci mutlak setelah pesanan masuk Proses Pengantaran.");
+                    }
+                    if order.fulfillment_method == FulfillmentMethod::Delivery {
+                        invalid!(fulfillment_method => "Pesanan sudah menggunakan metode penerimaan tersebut.");
+                    }
                     let old_midtrans_ref = (order.status == OrderStatus::MenungguPembayaran
                         && order.payment_provider.as_deref() == Some("midtrans"))
                     .then(|| order.payment_reference.clone())
@@ -970,8 +1049,15 @@ pub async fn switch_fulfillment(
 
             if order.status == OrderStatus::MenungguPembayaran {
                 let (old_midtrans_ref, next_total, order_payment_method, payment_expires_at) =
-                    db::transaction(async |_tx| {
+                    db::transaction(async |tx| {
+                        lock_order_row(tx, order.id).await?;
                         let mut order = Order::query().find_or_fail(order.id).await?;
+                        if order.status != OrderStatus::MenungguPembayaran {
+                            invalid!(status => "Status pesanan telah berubah. Muat ulang halaman tiket.");
+                        }
+                        if order.fulfillment_method == FulfillmentMethod::Delivery {
+                            invalid!(fulfillment_method => "Pesanan sudah menggunakan metode penerimaan tersebut.");
+                        }
                         let next_total = (order.subtotal - order.discount_amount + delivery_fee).max(0);
                         let old_midtrans_ref = (order.payment_provider.as_deref() == Some("midtrans"))
                             .then(|| order.payment_reference.clone())
@@ -1035,11 +1121,12 @@ pub async fn switch_fulfillment(
                 if order_payment_method.is_online() && payment_expires_at.is_some() {
                     let expiry_seconds =
                         remaining_expiry_seconds(payment_expires_at, setting.payment_countdown_seconds);
-                    attach_order_snap_instruction(
+                    attach_order_payment_instruction(
                         order.id,
                         "ORD",
                         next_total,
                         order_payment_method,
+                        None,
                         expiry_seconds,
                         old_midtrans_ref,
                     )
@@ -1057,8 +1144,15 @@ pub async fn switch_fulfillment(
                 .plus(i64::from(setting.payment_countdown_seconds).seconds())
                 .timestamp();
 
-            let (old_switch_ref, switch_amount, order_payment_method) = db::transaction(async |_tx| {
+            let (old_switch_ref, switch_amount, order_payment_method) = db::transaction(async |tx| {
+                lock_order_row(tx, order.id).await?;
                 let mut order = Order::query().find_or_fail(order.id).await?;
+                if !matches!(order.status, OrderStatus::PesananDibuat | OrderStatus::Memasak) {
+                    invalid!(status => "Status pesanan telah berubah. Muat ulang halaman tiket.");
+                }
+                if order.fulfillment_method == FulfillmentMethod::Delivery {
+                    invalid!(fulfillment_method => "Pesanan sudah menggunakan metode penerimaan tersebut.");
+                }
                 let next_total = (order.subtotal - order.discount_amount + delivery_fee).max(0);
                 let switch_amount = if order.payment_status == PaymentStatus::Paid {
                     delivery_fee
@@ -1108,11 +1202,12 @@ pub async fn switch_fulfillment(
             .start()
             .await?;
 
-            attach_order_snap_instruction(
+            attach_order_payment_instruction(
                 order.id,
                 "SW",
                 switch_amount,
                 order_payment_method,
+                None,
                 setting.payment_countdown_seconds,
                 old_switch_ref,
             )
@@ -1131,8 +1226,15 @@ pub async fn switch_fulfillment(
                 None => QueueKind::Now,
             };
 
-            let (updated_order, old_midtrans_ref) = db::transaction(async |_tx| {
+            let (updated_order, old_midtrans_ref) = db::transaction(async |tx| {
+                lock_order_row(tx, order.id).await?;
                 let mut order = Order::query().find_or_fail(order.id).await?;
+                if !order.can_switch_fulfillment_method() {
+                    invalid!(status => "Ganti metode terkunci mutlak setelah pesanan masuk Proses Pengantaran.");
+                }
+                if order.fulfillment_method == FulfillmentMethod::Pickup {
+                    invalid!(fulfillment_method => "Pesanan sudah menggunakan metode penerimaan tersebut.");
+                }
                 let refund_pending = order.payment_status == PaymentStatus::Paid && order.delivery_fee > 0;
                 let (next_delivery_fee, next_total) = if order.status == OrderStatus::MenungguPembayaran {
                     (0, (order.subtotal - order.discount_amount).max(0))
@@ -1196,11 +1298,12 @@ pub async fn switch_fulfillment(
             {
                 let expiry_seconds =
                     remaining_expiry_seconds(updated_order.payment_expires_at, setting.payment_countdown_seconds);
-                attach_order_snap_instruction(
+                attach_order_payment_instruction(
                     updated_order.id,
                     "ORD",
                     updated_order.total_amount,
                     updated_order.payment_method,
+                    None,
                     expiry_seconds,
                     old_midtrans_ref,
                 )
@@ -1243,10 +1346,17 @@ pub async fn advance_status(
         invalid!(status => "Perubahan status pesanan tidak diizinkan dari status saat ini.");
     }
 
-    let (updated_order, status_changed) = db::transaction(async |_tx| {
+    let (updated_order, locked_from_status, status_changed) = db::transaction(async |tx| {
+        lock_order_row(tx, order.id).await?;
         let mut order = Order::query().find_or_fail(order.id).await?;
-        let next_status = to_status.unwrap_or(order.status);
-        let changed = next_status != order.status;
+        let current_status = order.status;
+        if let Some(target) = to_status
+            && !is_allowed_admin_transition(current_status, target)
+        {
+            invalid!(status => "Perubahan status pesanan tidak diizinkan dari status saat ini.");
+        }
+        let next_status = to_status.unwrap_or(current_status);
+        let changed = next_status != current_status;
 
         if clear_alerts {
             update!(order {
@@ -1268,7 +1378,7 @@ pub async fn advance_status(
                 } else {
                     "alerts_acknowledged"
                 },
-                from_status: status_str(from_status),
+                from_status: status_str(current_status),
                 to_status: status_str(next_status),
                 actor_type: ActorType::Admin,
                 payload: json!({ "clear_alerts": clear_alerts }),
@@ -1276,7 +1386,7 @@ pub async fn advance_status(
             .await?;
         }
 
-        Ok((order, changed))
+        Ok((order, current_status, changed))
     })
     .await?;
 
@@ -1286,7 +1396,7 @@ pub async fn advance_status(
             public_token: updated_order.public_token,
             ticket_number: updated_order.ticket_number,
             formatted_ticket: updated_order.formatted_ticket(),
-            from_status,
+            from_status: locked_from_status,
             to_status: updated_order.status,
         }
         .dispatch()
@@ -1307,8 +1417,12 @@ pub async fn set_out_of_radius_fee(order: Order, delivery_fee: i32) -> laravel::
         .plus(i64::from(setting.payment_countdown_seconds).seconds())
         .timestamp();
 
-    let (old_midtrans_ref, next_total, order_payment_method) = db::transaction(async |_tx| {
+    let (old_midtrans_ref, next_total, order_payment_method) = db::transaction(async |tx| {
+        lock_order_row(tx, order.id).await?;
         let mut order = Order::query().find_or_fail(order.id).await?;
+        if !order.is_out_of_radius || order.status != OrderStatus::MenungguPembayaran {
+            invalid!(order => "Ongkir kurir pihak ketiga hanya bisa diatur untuk pesanan luar radius yang belum dibayar.");
+        }
         let next_total = (order.subtotal - order.discount_amount + delivery_fee).max(0);
         let old_midtrans_ref = (order.payment_provider.as_deref() == Some("midtrans"))
             .then(|| order.payment_reference.clone())
@@ -1358,11 +1472,12 @@ pub async fn set_out_of_radius_fee(order: Order, delivery_fee: i32) -> laravel::
     .start()
     .await?;
 
-    attach_order_snap_instruction(
+    attach_order_payment_instruction(
         order.id,
         "ORD",
         next_total,
         order_payment_method,
+        None,
         setting.payment_countdown_seconds,
         old_midtrans_ref,
     )
@@ -1408,11 +1523,12 @@ fn remaining_expiry_seconds(expires_at: Option<Timestamp>, fallback: i32) -> i32
     }
 }
 
-async fn attach_order_snap_instruction(
+async fn attach_order_payment_instruction(
     order_id: i64,
     kind: &str,
     amount: i32,
     payment_method: PaymentMethod,
+    va_bank: Option<VaBank>,
     expiry_seconds: i32,
     previous_reference: Option<String>,
 ) -> laravel::Result<()> {
@@ -1427,16 +1543,17 @@ async fn attach_order_snap_instruction(
 
     let order = Order::query().find_or_fail(order_id).await?;
     let frontend = frontend_config();
-    let reference = midtrans::build_payment_reference(kind, order.id);
 
-    let Some(instruction) = midtrans::create_snap_instruction(
+    let Some((reference, instruction)) = midtrans::create_payment_instruction(
         &gateway,
         &frontend,
-        SnapChargeParams {
-            payment_reference: &reference,
+        ChargeParams {
+            kind,
+            record_id: order.id,
             order_public_token: order.public_token,
             gross_amount: amount,
             payment_method,
+            va_bank,
             customer_name: &order.customer_name,
             customer_whatsapp: &order.customer_whatsapp,
             expiry_seconds,
@@ -1486,11 +1603,12 @@ async fn attach_order_snap_instruction(
     Ok(())
 }
 
-async fn attach_addon_snap_instruction(
+async fn attach_addon_payment_instruction(
     order: &Order,
     addon_id: i64,
     amount: i32,
     payment_method: PaymentMethod,
+    va_bank: Option<VaBank>,
     expiry_seconds: i32,
 ) -> laravel::Result<()> {
     let gateway = payment_gateway_config();
@@ -1499,16 +1617,17 @@ async fn attach_addon_snap_instruction(
     }
 
     let frontend = frontend_config();
-    let reference = midtrans::build_payment_reference("ADD", addon_id);
 
-    let Some(instruction) = midtrans::create_snap_instruction(
+    let Some((reference, instruction)) = midtrans::create_payment_instruction(
         &gateway,
         &frontend,
-        SnapChargeParams {
-            payment_reference: &reference,
+        ChargeParams {
+            kind: "ADD",
+            record_id: addon_id,
             order_public_token: order.public_token,
             gross_amount: amount,
             payment_method,
+            va_bank,
             customer_name: &order.customer_name,
             customer_whatsapp: &order.customer_whatsapp,
             expiry_seconds,
