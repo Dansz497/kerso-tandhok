@@ -25,6 +25,7 @@ pub fn configure() -> ApplicationBuilder {
             ("FILESYSTEM_DISK", "local"),
             ("GOOGLE_CLIENT_ID", ""),
             ("GOOGLE_CLIENT_SECRET", ""),
+            ("WHATSAPP_OTP_ENABLED", "false"),
             ("PAYMENT_GATEWAY", ""),
             ("PAYMENT_WEBHOOK_SECRET", ""),
             ("MIDTRANS_SERVER_KEY", ""),

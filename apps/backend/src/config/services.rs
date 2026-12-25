@@ -153,6 +153,8 @@ pub struct SocialAuthConfig {
     pub google_client_id: Option<String>,
     #[env("GOOGLE_CLIENT_SECRET")]
     pub google_client_secret: Option<String>,
+    #[env("WHATSAPP_OTP_ENABLED", default = false)]
+    pub whatsapp_otp_enabled: bool,
 }
 
 impl SocialAuthConfig {
@@ -164,6 +166,10 @@ impl SocialAuthConfig {
                 .google_client_secret
                 .as_deref()
                 .is_some_and(|value| !value.trim().is_empty())
+    }
+
+    pub fn is_whatsapp_otp_enabled(&self) -> bool {
+        self.whatsapp_otp_enabled
     }
 }
 

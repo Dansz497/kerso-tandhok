@@ -79,7 +79,7 @@ impl StoreStatus {
                 daily_ticket_reset: setting.daily_ticket_reset,
             },
             auth: AuthConfig {
-                whatsapp_otp: true,
+                whatsapp_otp: social.is_whatsapp_otp_enabled(),
                 google_configured: social.is_google_configured(),
                 google_redirect_path: "/auth/google/redirect",
             },
